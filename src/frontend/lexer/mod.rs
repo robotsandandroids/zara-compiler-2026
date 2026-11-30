@@ -19,6 +19,27 @@ enum LexError {
         #[label("string starts here and never ends")]
         span: SourceSpan,
     },
+
+    #[error("{message}")]
+    #[diagnostic(code(lexer::bracket_error))]
+    BracketError {
+        #[source_code]
+        src: NamedSource<String>,
+        message: String,
+        #[help]
+        help: String,
+        #[label("{primary_label}")]
+        primary_span: SourceSpan,
+        primary_label: String,
+        #[label("{secondary_label}")]
+        secondary_span: Option<SourceSpan>,
+        secondary_label: String,
+    },
+}
+
+struct OpenBracket {
+    ch: char,
+    offset: usize,
 }
 
 pub struct Lexer<'a> {
@@ -28,6 +49,7 @@ pub struct Lexer<'a> {
     offset: usize,
     row: u32,
     col: u32,
+    bracket_stack: Vec<OpenBracket>,
 }
 
 impl<'a> Lexer<'a> {
@@ -39,6 +61,7 @@ impl<'a> Lexer<'a> {
             offset: 0,
             row: 1,
             col: 0,
+            bracket_stack: Vec::new(),
         }
     }
 
@@ -91,9 +114,78 @@ impl<'a> Lexer<'a> {
         NamedSource::new(self.name, self.src.to_string())
     }
 
+    fn closer_for(opener: char) -> char {
+        match opener {
+            '(' => ')',
+            '[' => ']',
+            '{' => '}',
+            _ => unreachable!(),
+        }
+    }
+
+    fn push_bracket(&mut self, ch: char) {
+        self.bracket_stack.push(OpenBracket {
+            ch,
+            offset: self.offset - ch.len_utf8(),
+        });
+    }
+
+    fn pop_bracket(&mut self, found: char) {
+        let close_offset = self.offset - found.len_utf8();
+        match self.bracket_stack.pop() {
+            None => {
+                self.report(LexError::BracketError {
+                    src: self.named_source(),
+                    message: format!("unmatched closing `{found}`"),
+                    help: format!(
+                        "remove this `{found}` or add a matching opening bracket before it"
+                    ),
+                    primary_span: (close_offset, found.len_utf8()).into(),
+                    primary_label: format!("unexpected `{found}` with no matching opener"),
+                    secondary_span: None,
+                    secondary_label: String::new(),
+                });
+            }
+            Some(open) => {
+                let expected = Self::closer_for(open.ch);
+                if found != expected {
+                    self.report(LexError::BracketError {
+                        src: self.named_source(),
+                        message: format!(
+                            "mismatched bracket: expected `{expected}`, found `{found}`"
+                        ),
+                        help: format!(
+                            "replace `{found}` with `{expected}`, or fix the opening bracket"
+                        ),
+                        primary_span: (close_offset, found.len_utf8()).into(),
+                        primary_label: format!("this `{found}` does not close the opener"),
+                        secondary_span: Some((open.offset, open.ch.len_utf8()).into()),
+                        secondary_label: "opener is here".to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    fn check_unclosed(&mut self) {
+        if let Some(open) = self.bracket_stack.pop() {
+            let closer = Self::closer_for(open.ch);
+            self.report(LexError::BracketError {
+                src: self.named_source(),
+                message: format!("unclosed `{}`", open.ch),
+                help: format!("add a closing `{closer}` to match this `{}`", open.ch),
+                primary_span: (open.offset, open.ch.len_utf8()).into(),
+                primary_label: format!("`{}` opened here is never closed", open.ch),
+                secondary_span: None,
+                secondary_label: String::new(),
+            });
+        }
+    }
+
     fn next_token(&mut self) -> Token {
         self.skip_whitespace();
         if self.is_at_end() {
+            self.check_unclosed();
             return self.make_token(TokenKind::Eof);
         }
         let c = self.advance();
@@ -102,12 +194,30 @@ impl<'a> Lexer<'a> {
             '&' => self.make_token(TokenKind::Amp),
             '.' => self.make_token(TokenKind::Dot),
             ';' => self.make_token(TokenKind::SemiColon),
-            '(' => self.make_token(TokenKind::LParen),
-            ')' => self.make_token(TokenKind::RParen),
-            '[' => self.make_token(TokenKind::LBrack),
-            ']' => self.make_token(TokenKind::RBrack),
-            '{' => self.make_token(TokenKind::LBrace),
-            '}' => self.make_token(TokenKind::RBrace),
+            '(' => {
+                self.push_bracket('(');
+                self.make_token(TokenKind::LParen)
+            }
+            ')' => {
+                self.pop_bracket(')');
+                self.make_token(TokenKind::RParen)
+            }
+            '[' => {
+                self.push_bracket('[');
+                self.make_token(TokenKind::LBrack)
+            }
+            ']' => {
+                self.pop_bracket(']');
+                self.make_token(TokenKind::RBrack)
+            }
+            '{' => {
+                self.push_bracket('{');
+                self.make_token(TokenKind::LBrace)
+            }
+            '}' => {
+                self.pop_bracket('}');
+                self.make_token(TokenKind::RBrace)
+            }
             '+' => self.make_token(TokenKind::Plus),
             '*' => self.make_token(TokenKind::Star),
             '-' => self.make_token(TokenKind::Minus),
@@ -319,5 +429,28 @@ mod tests {
         assert_eq!(tok(Extends, 10, 1), lexer.next_token());
         assert_eq!(tok(New, 11, 1), lexer.next_token());
         assert_eq!(tok(Return, 12, 1), lexer.next_token());
+    }
+
+    #[test]
+    fn balanced_brackets_ok() {
+        use TokenKind::*;
+        let src = "([{}])";
+        let tokens: Vec<_> = Lexer::new("test", src).collect();
+        assert_eq!(
+            tokens.iter().map(|t| &t.kind).collect::<Vec<_>>(),
+            vec![&LParen, &LBrack, &LBrace, &RBrace, &RBrack, &RParen]
+        );
+    }
+
+    #[test]
+    fn balanced_multiple_pairs() {
+        use TokenKind::*;
+        let src = "() [] {}";
+        let tokens: Vec<_> = Lexer::new("test", src).collect();
+        let kinds: Vec<_> = tokens.iter().map(|t| &t.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![&LParen, &RParen, &LBrack, &RBrack, &LBrace, &RBrace]
+        );
     }
 }
