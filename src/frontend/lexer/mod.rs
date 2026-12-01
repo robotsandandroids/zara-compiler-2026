@@ -265,7 +265,9 @@ impl<'a> Lexer<'a> {
                     num.push(x);
                     self.advance();
                 }
+                let mut is_float = false;
                 if self.peek() == Some('.') {
+                    is_float = true;
                     num.push('.');
                     self.advance();
                     while let Some(x) = self.peek()
@@ -277,7 +279,12 @@ impl<'a> Lexer<'a> {
                 }
                 let len = num.len() as u32 - 1;
                 self.col -= len;
-                let token = self.make_token(TokenKind::Number(num));
+                let kind = if is_float {
+                    TokenKind::Float(num)
+                } else {
+                    TokenKind::Int(num)
+                };
+                let token = self.make_token(kind);
                 self.col += len;
                 token
             }
@@ -412,10 +419,10 @@ mod tests {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "69.420\n73");
         assert_eq!(
-            tok(Number("69.420".to_string()), 1, 1, 0),
+            tok(Float("69.420".to_string()), 1, 1, 0),
             lexer.next_token()
         );
-        assert_eq!(tok(Number("73".to_string()), 2, 1, 7), lexer.next_token());
+        assert_eq!(tok(Int("73".to_string()), 2, 1, 7), lexer.next_token());
     }
 
     #[test]
