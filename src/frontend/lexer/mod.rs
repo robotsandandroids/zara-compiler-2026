@@ -47,6 +47,7 @@ pub struct Lexer<'a> {
     name: &'a str,
     chars: Peekable<CharIndices<'a>>,
     offset: usize,
+    token_start: usize,
     row: u32,
     col: u32,
     bracket_stack: Vec<OpenBracket>,
@@ -59,6 +60,7 @@ impl<'a> Lexer<'a> {
             name,
             chars: src.char_indices().peekable(),
             offset: 0,
+            token_start: 0,
             row: 1,
             col: 0,
             bracket_stack: Vec::new(),
@@ -110,8 +112,12 @@ impl<'a> Lexer<'a> {
         std::process::exit(1);
     }
 
-    fn named_source(&self) -> NamedSource<String> {
+    pub(crate) fn named_source(&self) -> NamedSource<String> {
         NamedSource::new(self.name, self.src.to_string())
+    }
+
+    pub(crate) fn source(&self) -> &str {
+        self.src
     }
 
     fn closer_for(opener: char) -> char {
@@ -184,6 +190,7 @@ impl<'a> Lexer<'a> {
 
     fn next_token(&mut self) -> Token {
         self.skip_whitespace();
+        self.token_start = self.offset;
         if self.is_at_end() {
             self.check_unclosed();
             return self.make_token(TokenKind::Eof);
@@ -324,7 +331,11 @@ impl<'a> Lexer<'a> {
             row: self.row,
             col: self.col,
         };
-        Token { kind, pos }
+        Token {
+            kind,
+            pos,
+            offset: self.token_start,
+        }
     }
 }
 
@@ -343,10 +354,11 @@ impl<'a> Iterator for Lexer<'a> {
 mod tests {
     use super::*;
 
-    fn tok(kind: TokenKind, row: u32, col: u32) -> Token {
+    fn tok(kind: TokenKind, row: u32, col: u32, offset: usize) -> Token {
         Token {
             kind,
             pos: Location { row, col },
+            offset,
         }
     }
 
@@ -354,34 +366,34 @@ mod tests {
     fn single_punctuations() {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", ";()\n{}=!+/*-.><&,[]");
-        assert_eq!(tok(SemiColon, 1, 1), lexer.next_token());
-        assert_eq!(tok(LParen, 1, 2), lexer.next_token());
-        assert_eq!(tok(RParen, 1, 3), lexer.next_token());
-        assert_eq!(tok(LBrace, 2, 1), lexer.next_token());
-        assert_eq!(tok(RBrace, 2, 2), lexer.next_token());
-        assert_eq!(tok(Equal, 2, 3), lexer.next_token());
-        assert_eq!(tok(Bang, 2, 4), lexer.next_token());
-        assert_eq!(tok(Plus, 2, 5), lexer.next_token());
-        assert_eq!(tok(Slash, 2, 6), lexer.next_token());
-        assert_eq!(tok(Star, 2, 7), lexer.next_token());
-        assert_eq!(tok(Minus, 2, 8), lexer.next_token());
-        assert_eq!(tok(Dot, 2, 9), lexer.next_token());
-        assert_eq!(tok(Greater, 2, 10), lexer.next_token());
-        assert_eq!(tok(Less, 2, 11), lexer.next_token());
-        assert_eq!(tok(Amp, 2, 12), lexer.next_token());
-        assert_eq!(tok(Comma, 2, 13), lexer.next_token());
-        assert_eq!(tok(LBrack, 2, 14), lexer.next_token());
-        assert_eq!(tok(RBrack, 2, 15), lexer.next_token());
+        assert_eq!(tok(SemiColon, 1, 1, 0), lexer.next_token());
+        assert_eq!(tok(LParen, 1, 2, 1), lexer.next_token());
+        assert_eq!(tok(RParen, 1, 3, 2), lexer.next_token());
+        assert_eq!(tok(LBrace, 2, 1, 4), lexer.next_token());
+        assert_eq!(tok(RBrace, 2, 2, 5), lexer.next_token());
+        assert_eq!(tok(Equal, 2, 3, 6), lexer.next_token());
+        assert_eq!(tok(Bang, 2, 4, 7), lexer.next_token());
+        assert_eq!(tok(Plus, 2, 5, 8), lexer.next_token());
+        assert_eq!(tok(Slash, 2, 6, 9), lexer.next_token());
+        assert_eq!(tok(Star, 2, 7, 10), lexer.next_token());
+        assert_eq!(tok(Minus, 2, 8, 11), lexer.next_token());
+        assert_eq!(tok(Dot, 2, 9, 12), lexer.next_token());
+        assert_eq!(tok(Greater, 2, 10, 13), lexer.next_token());
+        assert_eq!(tok(Less, 2, 11, 14), lexer.next_token());
+        assert_eq!(tok(Amp, 2, 12, 15), lexer.next_token());
+        assert_eq!(tok(Comma, 2, 13, 16), lexer.next_token());
+        assert_eq!(tok(LBrack, 2, 14, 17), lexer.next_token());
+        assert_eq!(tok(RBrack, 2, 15, 18), lexer.next_token());
     }
 
     #[test]
     fn compound_punctuations() {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "==\n!=\n>=\n<=");
-        assert_eq!(tok(EqualEqual, 1, 1), lexer.next_token());
-        assert_eq!(tok(BangEqual, 2, 1), lexer.next_token());
-        assert_eq!(tok(GreaterEqual, 3, 1), lexer.next_token());
-        assert_eq!(tok(LessEqual, 4, 1), lexer.next_token());
+        assert_eq!(tok(EqualEqual, 1, 1, 0), lexer.next_token());
+        assert_eq!(tok(BangEqual, 2, 1, 3), lexer.next_token());
+        assert_eq!(tok(GreaterEqual, 3, 1, 6), lexer.next_token());
+        assert_eq!(tok(LessEqual, 4, 1, 9), lexer.next_token());
     }
 
     #[test]
@@ -389,7 +401,7 @@ mod tests {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "\"hello world\"");
         assert_eq!(
-            tok(String("hello world".to_string()), 1, 1),
+            tok(String("hello world".to_string()), 1, 1, 0),
             lexer.next_token()
         );
     }
@@ -398,16 +410,22 @@ mod tests {
     fn numbers() {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "69.420\n73");
-        assert_eq!(tok(Number("69.420".to_string()), 1, 1), lexer.next_token());
-        assert_eq!(tok(Number("73".to_string()), 2, 1), lexer.next_token());
+        assert_eq!(
+            tok(Number("69.420".to_string()), 1, 1, 0),
+            lexer.next_token()
+        );
+        assert_eq!(tok(Number("73".to_string()), 2, 1, 7), lexer.next_token());
     }
 
     #[test]
     fn idents() {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "ur_mom\nUrDad");
-        assert_eq!(tok(Ident("ur_mom".to_string()), 1, 1), lexer.next_token());
-        assert_eq!(tok(Ident("UrDad".to_string()), 2, 1), lexer.next_token());
+        assert_eq!(
+            tok(Ident("ur_mom".to_string()), 1, 1, 0),
+            lexer.next_token()
+        );
+        assert_eq!(tok(Ident("UrDad".to_string()), 2, 1, 7), lexer.next_token());
     }
 
     #[test]
@@ -417,18 +435,18 @@ mod tests {
             "test",
             "class\nint\narchetype\nfloat\nfn\nvoid\nimpl\nfor\nwhile\nextends\nnew\nreturn\n",
         );
-        assert_eq!(tok(Class, 1, 1), lexer.next_token());
-        assert_eq!(tok(IntT, 2, 1), lexer.next_token());
-        assert_eq!(tok(Archetype, 3, 1), lexer.next_token());
-        assert_eq!(tok(FloatT, 4, 1), lexer.next_token());
-        assert_eq!(tok(Fn, 5, 1), lexer.next_token());
-        assert_eq!(tok(VoidT, 6, 1), lexer.next_token());
-        assert_eq!(tok(Impl, 7, 1), lexer.next_token());
-        assert_eq!(tok(For, 8, 1), lexer.next_token());
-        assert_eq!(tok(While, 9, 1), lexer.next_token());
-        assert_eq!(tok(Extends, 10, 1), lexer.next_token());
-        assert_eq!(tok(New, 11, 1), lexer.next_token());
-        assert_eq!(tok(Return, 12, 1), lexer.next_token());
+        assert_eq!(tok(Class, 1, 1, 0), lexer.next_token());
+        assert_eq!(tok(IntT, 2, 1, 6), lexer.next_token());
+        assert_eq!(tok(Archetype, 3, 1, 10), lexer.next_token());
+        assert_eq!(tok(FloatT, 4, 1, 20), lexer.next_token());
+        assert_eq!(tok(Fn, 5, 1, 26), lexer.next_token());
+        assert_eq!(tok(VoidT, 6, 1, 29), lexer.next_token());
+        assert_eq!(tok(Impl, 7, 1, 34), lexer.next_token());
+        assert_eq!(tok(For, 8, 1, 39), lexer.next_token());
+        assert_eq!(tok(While, 9, 1, 43), lexer.next_token());
+        assert_eq!(tok(Extends, 10, 1, 49), lexer.next_token());
+        assert_eq!(tok(New, 11, 1, 57), lexer.next_token());
+        assert_eq!(tok(Return, 12, 1, 61), lexer.next_token());
     }
 
     #[test]

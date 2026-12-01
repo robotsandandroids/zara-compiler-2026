@@ -51,4 +51,6 @@ pub struct Location {
 pub struct Token {
     pub kind: TokenKind,
     pub pos: Location,
+    /// Byte offset where this token starts in the source.
+    pub offset: usize,
 }
