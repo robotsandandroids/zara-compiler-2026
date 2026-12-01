@@ -5,6 +5,7 @@ use miette::{Diagnostic, NamedSource, Report, SourceSpan};
 use std::iter::Peekable;
 use std::str::CharIndices;
 use thiserror::Error;
+use utils::Location;
 
 #[derive(Error, Debug, Diagnostic)]
 enum LexError {
