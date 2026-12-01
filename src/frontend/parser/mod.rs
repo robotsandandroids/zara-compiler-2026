@@ -1,9 +1,10 @@
 pub mod ast;
 
-use crate::frontend::lexer::{Lexer, token::Location, token::Token, token::TokenKind};
+use crate::frontend::lexer::{Lexer, token::Token, token::TokenKind};
 use crate::frontend::parser::ast::{ExprKind, ExprNode, Node, StmtKind, StmtNode};
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use thiserror::Error;
+use utils::Location;
 
 #[derive(Error, Debug, Diagnostic)]
 pub enum ParseError {

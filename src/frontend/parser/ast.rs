@@ -1,4 +1,4 @@
-use crate::frontend::lexer::token::Location;
+use utils::Location;
 //TODO: file info
 
 #[derive(Debug, PartialEq)]

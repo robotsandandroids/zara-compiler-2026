@@ -41,11 +41,7 @@ pub enum TokenKind {
     Illegal(char),
 }
 
-#[derive(PartialEq, Debug, Clone, Copy)]
-pub struct Location {
-    pub row: u32,
-    pub col: u32,
-}
+use utils::Location;
 
 #[derive(PartialEq, Debug)]
 pub struct Token {
