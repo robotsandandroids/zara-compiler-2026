@@ -43,6 +43,18 @@ pub enum ParseError {
         #[label("this integer literal cannot be parsed as an `i64`")]
         span: SourceSpan,
     },
+
+    #[error("invalid float literal")]
+    #[diagnostic(
+        code(parser::invalid_float),
+        help("use a floating-point literal that can be represented as an `f64`")
+    )]
+    InvalidFloat {
+        #[source_code]
+        src: NamedSource<String>,
+        #[label("this float literal cannot be parsed as an `f64`")]
+        span: SourceSpan,
+    },
 }
 
 struct Parser<'a> {
@@ -58,7 +70,7 @@ impl<'a> Parser<'a> {
         let src = &self.lexer.source()[token.offset..];
         let len = match &token.kind {
             TokenKind::String(s) => s.len() + 2,
-            TokenKind::Number(s) | TokenKind::Ident(s) => s.len(),
+            TokenKind::Int(s) | TokenKind::Float(s) | TokenKind::Ident(s) => s.len(),
             TokenKind::Illegal(c) => c.len_utf8(),
             TokenKind::Eof => 0,
             _ => src
@@ -93,12 +105,19 @@ impl<'a> Parser<'a> {
         };
         let span = self.token_span(&token);
         match token.kind {
-            TokenKind::Number(s) => {
+            TokenKind::Int(s) => {
                 let value = s.parse::<i64>().map_err(|_| ParseError::InvalidInt {
                     src: self.lexer.named_source(),
                     span,
                 })?;
                 Ok(Node::new(ExprKind::IntLit(value), token.pos))
+            }
+            TokenKind::Float(s) => {
+                let value = s.parse::<f64>().map_err(|_| ParseError::InvalidFloat {
+                    src: self.lexer.named_source(),
+                    span,
+                })?;
+                Ok(Node::new(ExprKind::FloatLit(value), token.pos))
             }
             _ => Err(ParseError::UnexpectedToken {
                 src: self.lexer.named_source(),
@@ -166,6 +185,20 @@ mod tests {
         assert_eq!(
             ast(
                 Return(ast(IntLit(69), Location { row: 1, col: 8 })),
+                Location { row: 1, col: 1 }
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_return_float_stmt() {
+        let test_str = "return 3.14;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Return(ast(FloatLit(3.14), Location { row: 1, col: 8 })),
                 Location { row: 1, col: 1 }
             ),
             nodes[0]
