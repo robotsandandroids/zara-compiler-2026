@@ -1,10 +1,14 @@
 pub mod ast;
 
 use crate::frontend::lexer::{Lexer, token::Token, token::TokenKind};
-use crate::frontend::parser::ast::{ExprKind, ExprNode, Node, StmtKind, StmtNode};
+use crate::frontend::parser::ast::{
+    BinaryOp, ExprKind, ExprNode, Node, StmtKind, StmtNode, UnaryOp,
+};
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use thiserror::Error;
 use utils::Location;
+
+const PREFIX_BINDING_POWER: u8 = 9;
 
 #[derive(Error, Debug, Diagnostic)]
 pub enum ParseError {
@@ -59,11 +63,26 @@ pub enum ParseError {
 
 struct Parser<'a> {
     lexer: Lexer<'a>,
+    peeked: Option<Token>,
 }
 
 impl<'a> Parser<'a> {
     fn new(lexer: Lexer<'a>) -> Self {
-        Self { lexer }
+        Self {
+            lexer,
+            peeked: None,
+        }
+    }
+
+    fn peek_kind(&mut self) -> Option<TokenKind> {
+        if self.peeked.is_none() {
+            self.peeked = self.lexer.next();
+        }
+        self.peeked.as_ref().map(|token| token.kind.clone())
+    }
+
+    fn next_token(&mut self) -> Option<Token> {
+        self.peeked.take().or_else(|| self.lexer.next())
     }
 
     fn token_span(&self, token: &Token) -> SourceSpan {
@@ -97,9 +116,39 @@ impl<'a> Parser<'a> {
         }
     }
 
-    //TODO: use pratt parsing for binary expressions
     fn parse_expr(&mut self) -> Result<ExprNode, ParseError> {
-        let token = match self.lexer.next() {
+        self.parse_expr_bp(0)
+    }
+
+    fn parse_expr_bp(&mut self, min_bp: u8) -> Result<ExprNode, ParseError> {
+        let mut lhs = self.parse_prefix()?;
+
+        while let Some(kind) = self.peek_kind() {
+            let Some((op, lbp, rbp)) = infix_binding_power(&kind) else {
+                break;
+            };
+            if lbp < min_bp {
+                break;
+            }
+
+            let _ = self.next_token().expect("operator token was peeked");
+            let rhs = self.parse_expr_bp(rbp)?;
+            let pos = lhs.pos;
+            lhs = Node::new(
+                ExprKind::Binary {
+                    op,
+                    left: Box::new(lhs),
+                    right: Box::new(rhs),
+                },
+                pos,
+            );
+        }
+
+        Ok(lhs)
+    }
+
+    fn parse_prefix(&mut self) -> Result<ExprNode, ParseError> {
+        let token = match self.next_token() {
             Some(token) => token,
             None => return Err(self.unexpected_eof()),
         };
@@ -118,6 +167,31 @@ impl<'a> Parser<'a> {
                     span,
                 })?;
                 Ok(Node::new(ExprKind::FloatLit(value), token.pos))
+            }
+            TokenKind::Minus => {
+                let expr = self.parse_expr_bp(PREFIX_BINDING_POWER)?;
+                Ok(Node::new(
+                    ExprKind::Unary {
+                        op: UnaryOp::Neg,
+                        expr: Box::new(expr),
+                    },
+                    token.pos,
+                ))
+            }
+            TokenKind::Bang => {
+                let expr = self.parse_expr_bp(PREFIX_BINDING_POWER)?;
+                Ok(Node::new(
+                    ExprKind::Unary {
+                        op: UnaryOp::Not,
+                        expr: Box::new(expr),
+                    },
+                    token.pos,
+                ))
+            }
+            TokenKind::LParen => {
+                let expr = self.parse_expr_bp(0)?;
+                self.expect(TokenKind::RParen)?;
+                Ok(expr)
             }
             _ => Err(ParseError::UnexpectedToken {
                 src: self.lexer.named_source(),
@@ -139,7 +213,7 @@ impl<'a> Parser<'a> {
     }
 
     fn expect(&mut self, kind: TokenKind) -> Result<(), ParseError> {
-        let token = match self.lexer.next() {
+        let token = match self.next_token() {
             Some(token) => token,
             None => return Err(self.unexpected_eof()),
         };
@@ -150,7 +224,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_stmts(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
-        while let Some(token) = self.lexer.next() {
+        while let Some(token) = self.next_token() {
             if token.kind == TokenKind::Return {
                 self.parse_return_stmt(token, stmts)?;
             } else {
@@ -168,13 +242,51 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Returns the operator and its left/right binding powers.
+///
+/// Higher binding powers bind tighter. The right binding power is one greater
+/// than the left so operators at the same precedence parse left-associatively.
+fn infix_binding_power(kind: &TokenKind) -> Option<(BinaryOp, u8, u8)> {
+    let (op, lbp, rbp) = match kind {
+        TokenKind::EqualEqual => (BinaryOp::Eq, 1, 2),
+        TokenKind::BangEqual => (BinaryOp::Ne, 1, 2),
+        TokenKind::Less => (BinaryOp::Lt, 3, 4),
+        TokenKind::LessEqual => (BinaryOp::Le, 3, 4),
+        TokenKind::Greater => (BinaryOp::Gt, 3, 4),
+        TokenKind::GreaterEqual => (BinaryOp::Ge, 3, 4),
+        TokenKind::Plus => (BinaryOp::Add, 5, 6),
+        TokenKind::Minus => (BinaryOp::Sub, 5, 6),
+        TokenKind::Star => (BinaryOp::Mul, 7, 8),
+        TokenKind::Slash => (BinaryOp::Div, 7, 8),
+        _ => return None,
+    };
+    Some((op, lbp, rbp))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::frontend::parser::ast::ExprKind::*;
     use crate::frontend::parser::ast::StmtKind::*;
+    use crate::frontend::parser::ast::{BinaryOp, UnaryOp};
+
     fn ast<K>(kind: K, pos: Location) -> Node<K> {
         Node { kind, pos }
+    }
+
+    fn loc(row: u32, col: u32) -> Location {
+        Location { row, col }
+    }
+
+    fn binary(op: BinaryOp, left: ExprNode, right: ExprNode, pos: Location) -> ExprNode {
+        ast(
+            Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+            },
+            pos,
+        )
     }
 
     #[test]
@@ -193,13 +305,91 @@ mod tests {
 
     #[test]
     fn parse_return_float_stmt() {
-        let test_str = "return 3.14;";
+        let test_str = "return 2.5;";
         let mut parser = Parser::new(Lexer::new("test", test_str));
         let nodes = parser.parse();
         assert_eq!(
             ast(
-                Return(ast(FloatLit(3.14), Location { row: 1, col: 8 })),
+                Return(ast(FloatLit(2.5), Location { row: 1, col: 8 })),
                 Location { row: 1, col: 1 }
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_binary_precedence() {
+        let test_str = "return 1 + 2 * 3;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Return(binary(
+                    BinaryOp::Add,
+                    ast(IntLit(1), loc(1, 8)),
+                    binary(
+                        BinaryOp::Mul,
+                        ast(IntLit(2), loc(1, 12)),
+                        ast(IntLit(3), loc(1, 16)),
+                        loc(1, 12),
+                    ),
+                    loc(1, 8),
+                )),
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_binary_left_associativity() {
+        let test_str = "return 1 - 2 - 3;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Return(binary(
+                    BinaryOp::Sub,
+                    binary(
+                        BinaryOp::Sub,
+                        ast(IntLit(1), loc(1, 8)),
+                        ast(IntLit(2), loc(1, 12)),
+                        loc(1, 8),
+                    ),
+                    ast(IntLit(3), loc(1, 16)),
+                    loc(1, 8),
+                )),
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_grouping_and_unary_precedence() {
+        let test_str = "return -(1 + 2) * 3;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Return(binary(
+                    BinaryOp::Mul,
+                    ast(
+                        Unary {
+                            op: UnaryOp::Neg,
+                            expr: Box::new(binary(
+                                BinaryOp::Add,
+                                ast(IntLit(1), loc(1, 10)),
+                                ast(IntLit(2), loc(1, 14)),
+                                loc(1, 10),
+                            )),
+                        },
+                        loc(1, 8),
+                    ),
+                    ast(IntLit(3), loc(1, 19)),
+                    loc(1, 8),
+                )),
+                loc(1, 1),
             ),
             nodes[0]
         );

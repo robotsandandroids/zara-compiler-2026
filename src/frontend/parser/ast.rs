@@ -25,4 +25,33 @@ pub enum StmtKind {
 pub enum ExprKind {
     IntLit(i64),
     FloatLit(f64),
+    Binary {
+        op: BinaryOp,
+        left: Box<ExprNode>,
+        right: Box<ExprNode>,
+    },
+    Unary {
+        op: UnaryOp,
+        expr: Box<ExprNode>,
+    },
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum BinaryOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum UnaryOp {
+    Neg,
+    Not,
 }
