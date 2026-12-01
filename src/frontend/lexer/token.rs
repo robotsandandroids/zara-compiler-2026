@@ -41,7 +41,7 @@ pub enum TokenKind {
     Illegal(char),
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone, Copy)]
 pub struct Location {
     pub row: u32,
     pub col: u32,
@@ -51,4 +51,6 @@ pub struct Location {
 pub struct Token {
     pub kind: TokenKind,
     pub pos: Location,
+    /// Byte offset where this token starts in the source.
+    pub offset: usize,
 }
