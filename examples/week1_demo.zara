@@ -1,0 +1,16 @@
+// Zara Program for Week 1 Symbol Table Trial runs 
+
+// Global variable declarations covering all 5 Zara data types
+Integer maxLimit = 100;
+Float taxRate = 0.16;
+String appName = "ZaraCompiler";
+Array<Integer>[5] scores;
+Stack<String> callHistory;
+
+// Subprogram declaration
+func calculateBonus(Integer base, Float rate) -> Float {
+    Float bonus = base * rate;
+    Integer maxLimit = 50; // Local variable shadowing global maxLimit
+    scores = [10, 20, 30, 40, 50];
+    return bonus;
+}
