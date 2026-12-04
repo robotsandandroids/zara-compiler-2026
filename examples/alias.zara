@@ -1,0 +1,6 @@
+alias urmom = int;
+
+fn void main() {
+    urmom hello = 69;
+    writeln(hello);
+}
