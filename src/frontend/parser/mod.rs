@@ -61,6 +61,18 @@ pub enum ParseError {
         #[label("this float literal cannot be parsed as an `f64`")]
         span: SourceSpan,
     },
+
+    #[error("invalid array size")]
+    #[diagnostic(
+        code(parser::invalid_array_size),
+        help("use a non-negative array size that fits in a `usize`")
+    )]
+    InvalidArraySize {
+        #[source_code]
+        src: NamedSource<String>,
+        #[label("this array size is not a valid `usize`")]
+        span: SourceSpan,
+    },
 }
 
 /// Parse a complete Zara source file into top-level declarations.
@@ -310,9 +322,35 @@ impl<'a> Parser<'a> {
             _ => return Err(self.unexpected_token(&token)),
         };
 
-        while self.peek_kind() == Some(TokenKind::Star) {
-            self.next_token();
-            ty = Type::Pointer(Box::new(ty));
+        loop {
+            match self.peek_kind() {
+                Some(TokenKind::Star) => {
+                    self.next_token();
+                    ty = Type::Pointer(Box::new(ty));
+                }
+                Some(TokenKind::LBrack) => {
+                    self.next_token();
+                    let size = if self.peek_kind() == Some(TokenKind::RBrack) {
+                        None
+                    } else {
+                        let size_token = self.next_token().ok_or_else(|| self.unexpected_eof())?;
+                        let span = self.token_span(&size_token);
+                        let size = match &size_token.kind {
+                            TokenKind::Int(value) => value.parse::<usize>().map_err(|_| {
+                                ParseError::InvalidArraySize {
+                                    src: self.lexer.named_source(),
+                                    span,
+                                }
+                            })?,
+                            _ => return Err(self.unexpected_token(&size_token)),
+                        };
+                        Some(size)
+                    };
+                    self.expect(TokenKind::RBrack)?;
+                    ty = Type::Array(Box::new(ty), size);
+                }
+                _ => break,
+            }
         }
 
         Ok(ty)
@@ -322,7 +360,7 @@ impl<'a> Parser<'a> {
     ///
     /// An identifier can also start an expression, so a user-defined type must
     /// be followed by another identifier (the variable name), optionally with
-    /// pointer stars in between.
+    /// pointer or array suffixes in between.
     fn looks_like_var_decl(&mut self) -> bool {
         match self.peek_kind() {
             Some(TokenKind::VoidT | TokenKind::IntT | TokenKind::FloatT | TokenKind::StringT) => {
@@ -330,8 +368,21 @@ impl<'a> Parser<'a> {
             }
             Some(TokenKind::Ident(_)) => {
                 let mut index = 1;
-                while self.peek_kind_at(index) == Some(TokenKind::Star) {
-                    index += 1;
+                loop {
+                    match self.peek_kind_at(index) {
+                        Some(TokenKind::Star) => index += 1,
+                        Some(TokenKind::LBrack) => {
+                            index += 1;
+                            if matches!(self.peek_kind_at(index), Some(TokenKind::Int(_))) {
+                                index += 1;
+                            }
+                            if self.peek_kind_at(index) != Some(TokenKind::RBrack) {
+                                return false;
+                            }
+                            index += 1;
+                        }
+                        _ => break,
+                    }
                 }
                 matches!(self.peek_kind_at(index), Some(TokenKind::Ident(_)))
             }
@@ -557,6 +608,19 @@ impl<'a> Parser<'a> {
                         pos,
                     );
                 }
+                Some(TokenKind::LBrack) => {
+                    self.next_token();
+                    let index = self.parse_expr()?;
+                    self.expect(TokenKind::RBrack)?;
+                    let pos = lhs.pos;
+                    lhs = Node::new(
+                        ExprKind::Index {
+                            array: Box::new(lhs),
+                            index: Box::new(index),
+                        },
+                        pos,
+                    );
+                }
                 _ => break,
             }
         }
@@ -679,6 +743,20 @@ impl<'a> Parser<'a> {
                 let expr = self.parse_expr_bp(0)?;
                 self.expect(TokenKind::RParen)?;
                 Ok(expr)
+            }
+            TokenKind::LBrack => {
+                let mut elements = Vec::new();
+                if self.peek_kind() != Some(TokenKind::RBrack) {
+                    loop {
+                        elements.push(self.parse_expr()?);
+                        if self.peek_kind() != Some(TokenKind::Comma) {
+                            break;
+                        }
+                        self.next_token();
+                    }
+                }
+                self.expect(TokenKind::RBrack)?;
+                Ok(Node::new(ExprKind::ArrayLit(elements), token.pos))
             }
             _ => Err(ParseError::UnexpectedToken {
                 src: self.lexer.named_source(),
@@ -1197,7 +1275,6 @@ mod tests {
             }
         ));
     }
-
     #[test]
     fn parse_class_declarations() {
         let source = r#"
@@ -1382,5 +1459,74 @@ mod tests {
             panic!("expected a block body");
         };
         assert_eq!(stmts.len(), 7);
+    }
+
+    #[test]
+    fn parse_array_types_literals_and_indexing() {
+        let source = r#"
+            fn void main() {
+                int[] numbers = [1, 2];
+                Dog[3] dogs;
+                numbers[0] = numbers[1];
+            }
+        "#;
+        let program = parse_program("test", source).unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+
+        let StmtKind::VarDecl { ty, init, .. } = &stmts[0].kind else {
+            panic!("expected a variable declaration");
+        };
+        assert_eq!(*ty, Type::Array(Box::new(Type::Int), None));
+        assert!(matches!(
+            init,
+            Some(Node {
+                kind: ExprKind::ArrayLit(elements),
+                ..
+            }) if elements.len() == 2
+        ));
+
+        let StmtKind::VarDecl { ty, .. } = &stmts[1].kind else {
+            panic!("expected a variable declaration");
+        };
+        assert_eq!(
+            *ty,
+            Type::Array(Box::new(Type::Named("Dog".to_string())), Some(3))
+        );
+
+        let StmtKind::Expr(Node {
+            kind: ExprKind::Assign { target, value },
+            ..
+        }) = &stmts[2].kind
+        else {
+            panic!("expected an index assignment");
+        };
+        assert!(matches!(target.kind, ExprKind::Index { .. }));
+        assert!(matches!(value.kind, ExprKind::Index { .. }));
+    }
+
+    #[test]
+    fn parse_arrays_example() {
+        let source = include_str!("../../../examples/arrays.zara");
+        let program = parse_program("arrays.zara", source).unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+        assert_eq!(stmts.len(), 9);
     }
 }
