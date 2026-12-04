@@ -55,6 +55,9 @@
 # Statements
 <statement> ::= <block>
               | <if_statement>
+              | <while_statement>
+              | <do_while_statement>
+              | <for_statement>
               | <variable_declaration>
               | <return_statement>
               | <expression> ";"
@@ -67,6 +70,14 @@
 
 <if_statement> ::= "if" "(" <expression> ")" <statement> <else_opt>
 <else_opt> ::= "" | "else" <statement>
+
+<while_statement> ::= "while" "(" <expression> ")" <statement>
+<do_while_statement> ::= "do" <statement> "while" "(" <expression> ")" ";"
+<for_statement> ::= "for" "(" <for_init_opt> ";" <expression_opt> ";" <expression_opt> ")" <statement>
+<for_init_opt> ::= "" | <for_init>
+<for_init> ::= <for_var_decl> | <expression>
+<for_var_decl> ::= <type> <identifier> <initializer_opt>
+<expression_opt> ::= "" | <expression>
 
 <variable_declaration> ::= <type> <identifier> <initializer_opt> ";"
 <initializer_opt> ::= "" | "=" <expression>
