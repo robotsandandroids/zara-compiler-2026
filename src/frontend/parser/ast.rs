@@ -24,6 +24,10 @@ pub enum StmtKind {
         name: String,
         init: Option<ExprNode>,
     },
+    TypeAlias {
+        name: String,
+        ty: Type,
+    },
     Expr(ExprNode),
 }
 

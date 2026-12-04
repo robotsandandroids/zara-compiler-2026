@@ -1,6 +1,6 @@
 program = { declaration } ;
 
-declaration = function | archetype | class | impl ;
+declaration = function | archetype | class | impl | type_alias ;
 
 # A function has a body in { }, or is a prototype ending in ;
 function = "fn" type identifier "(" [ parameter_list ] ")" function_body ;
@@ -20,6 +20,9 @@ class = "class" identifier [ "extends" identifier ] "{" { variable_declaration }
 
 # impl blocks add functions to a class, optionally for an archetype
 impl = "impl" identifier [ "for" identifier ] "{" { function } "}" ;
+
+# Type aliases give an existing type a new name
+type_alias = "alias" identifier "=" type ";" ;
 
 # Statements
 statement = variable_declaration | "return" expression ";" | expression ";" ;

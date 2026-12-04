@@ -288,6 +288,26 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    fn parse_type_alias(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
+        let type_token = self.next_token().expect("alias token was peeked");
+        debug_assert!(type_token.kind == TokenKind::Alias);
+
+        let name_token = match self.next_token() {
+            Some(token) => token,
+            None => return Err(self.unexpected_eof()),
+        };
+        let name = match name_token.kind {
+            TokenKind::Ident(name) => name,
+            _ => return Err(self.unexpected_token(&name_token)),
+        };
+
+        self.expect(TokenKind::Equal)?;
+        let ty = self.parse_type()?;
+        self.expect(TokenKind::SemiColon)?;
+        stmts.push(Node::new(StmtKind::TypeAlias { name, ty }, type_token.pos));
+        Ok(())
+    }
+
     fn parse_expr_stmt(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
         let expr = self.parse_expr()?;
         let pos = expr.pos;
@@ -329,6 +349,7 @@ impl<'a> Parser<'a> {
                 TokenKind::SemiColon => {
                     self.next_token();
                 }
+                TokenKind::Alias => self.parse_type_alias(stmts)?,
                 TokenKind::RBrace => break,
                 _ if self.looks_like_var_decl() => self.parse_var_decl(stmts)?,
                 _ => self.parse_expr_stmt(stmts)?,
@@ -571,6 +592,57 @@ mod tests {
                     ast(Variable("y".to_string()), loc(1, 12)),
                     loc(1, 8),
                 )),
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_type_alias() {
+        let test_str = "alias Age = int;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                TypeAlias {
+                    name: "Age".to_string(),
+                    ty: Type::Int,
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_type_alias_to_pointer() {
+        let test_str = "alias DogPtr = Dog *;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                TypeAlias {
+                    name: "DogPtr".to_string(),
+                    ty: Type::Pointer(Box::new(Type::Named("Dog".to_string()))),
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_type_alias_to_string() {
+        let test_str = "alias Text = string;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                TypeAlias {
+                    name: "Text".to_string(),
+                    ty: Type::String,
+                },
                 loc(1, 1),
             ),
             nodes[0]
