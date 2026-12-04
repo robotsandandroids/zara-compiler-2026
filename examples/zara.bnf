@@ -29,8 +29,11 @@
                    | <parameter> "," <parameter_list>
 <parameter> ::= <type> <identifier>
 
-# Types: "int", "Dog", and pointer types such as "Dog *"
-<type> ::= <base_type> | <base_type> "*"
+# Types: "int", "Dog", pointers such as "Dog *", and arrays such as "int[]"
+<type> ::= <base_type> <type_suffix_list>
+<type_suffix_list> ::= "" | <type_suffix> <type_suffix_list>
+<type_suffix> ::= "*" | "[" <array_size_opt> "]"
+<array_size_opt> ::= "" | <integer>
 <base_type> ::= "void" | "int" | "float" | "string" | <identifier>
 
 # Archetypes declare function prototypes
@@ -81,10 +84,12 @@
 <postfix_expression> ::= <primary>
                        | <postfix_expression> "." <identifier>
                        | <postfix_expression> "(" <argument_list_opt> ")"
+                       | <postfix_expression> "[" <expression> "]"
 <primary> ::= <identifier>
             | <integer>
             | <string>
             | "self"
+            | <array_literal>
             | "new" <identifier> "(" <argument_list_opt> ")"
             | "dynamic_cast" "(" <expression> ")"
             | "(" <expression> ")"
@@ -92,6 +97,7 @@
 <argument_list_opt> ::= "" | <argument_list>
 <argument_list> ::= <expression>
                   | <expression> "," <argument_list>
+<array_literal> ::= "[" <argument_list_opt> "]"
 
 # Lexical tokens (kept simple: no escape rules for strings)
 <identifier> ::= <letter> <identifier_tail>
