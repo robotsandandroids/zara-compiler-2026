@@ -97,6 +97,7 @@ impl<'a> Lexer<'a> {
             "for" => self.make_token(TokenKind::For),
             "float" => self.make_token(TokenKind::FloatT),
             "int" => self.make_token(TokenKind::IntT),
+            "string" => self.make_token(TokenKind::StringT),
             "impl" => self.make_token(TokenKind::Impl),
             "new" => self.make_token(TokenKind::New),
             "return" => self.make_token(TokenKind::Return),
@@ -441,7 +442,7 @@ mod tests {
         use TokenKind::*;
         let mut lexer = Lexer::new(
             "test",
-            "class\nint\narchetype\nfloat\nfn\nvoid\nimpl\nfor\nwhile\nextends\nnew\nreturn\n",
+            "class\nint\narchetype\nfloat\nfn\nvoid\nimpl\nfor\nwhile\nextends\nnew\nreturn\nstring\n",
         );
         assert_eq!(tok(Class, 1, 1, 0), lexer.next_token());
         assert_eq!(tok(IntT, 2, 1, 6), lexer.next_token());
@@ -455,6 +456,7 @@ mod tests {
         assert_eq!(tok(Extends, 10, 1, 49), lexer.next_token());
         assert_eq!(tok(New, 11, 1, 57), lexer.next_token());
         assert_eq!(tok(Return, 12, 1, 61), lexer.next_token());
+        assert_eq!(tok(StringT, 13, 1, 68), lexer.next_token());
     }
 
     #[test]

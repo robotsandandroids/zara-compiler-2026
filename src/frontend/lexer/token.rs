@@ -34,6 +34,7 @@ pub enum TokenKind {
     VoidT,
     FloatT,
     IntT,
+    StringT,
     Fn,
     While,
     Archetype,

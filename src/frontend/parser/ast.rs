@@ -19,12 +19,20 @@ pub type ExprNode = Node<ExprKind>;
 #[derive(Debug, PartialEq)]
 pub enum StmtKind {
     Return(ExprNode),
+    VarDecl {
+        ty: Type,
+        name: String,
+        init: Option<ExprNode>,
+    },
+    Expr(ExprNode),
 }
 
 #[derive(Debug, PartialEq)]
 pub enum ExprKind {
     IntLit(i64),
     FloatLit(f64),
+    StringLit(String),
+    Variable(String),
     Binary {
         op: BinaryOp,
         left: Box<ExprNode>,
@@ -34,6 +42,18 @@ pub enum ExprKind {
         op: UnaryOp,
         expr: Box<ExprNode>,
     },
+}
+
+/// A type as it appears in a variable declaration.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Type {
+    Void,
+    Int,
+    Float,
+    String,
+    /// A user-defined type, such as a class or archetype name.
+    Named(String),
+    Pointer(Box<Type>),
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
