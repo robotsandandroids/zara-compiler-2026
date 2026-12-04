@@ -64,8 +64,6 @@ pub enum ParseError {
 
 struct Parser<'a> {
     lexer: Lexer<'a>,
-    /// Tokens read from the lexer but not consumed yet. A small lookahead is
-    /// needed to tell a variable declaration apart from an expression.
     peeked: VecDeque<Token>,
 }
 
@@ -231,7 +229,7 @@ impl<'a> Parser<'a> {
             TokenKind::VoidT => Type::Void,
             TokenKind::IntT => Type::Int,
             TokenKind::FloatT => Type::Float,
-            TokenKind::Ident(name) if name == "string" => Type::String,
+            TokenKind::StringT => Type::String,
             TokenKind::Ident(name) => Type::Named(name),
             _ => return Err(self.unexpected_token(&token)),
         };
@@ -251,7 +249,9 @@ impl<'a> Parser<'a> {
     /// pointer stars in between.
     fn looks_like_var_decl(&mut self) -> bool {
         match self.peek_kind() {
-            Some(TokenKind::VoidT | TokenKind::IntT | TokenKind::FloatT) => true,
+            Some(TokenKind::VoidT | TokenKind::IntT | TokenKind::FloatT | TokenKind::StringT) => {
+                true
+            }
             Some(TokenKind::Ident(_)) => {
                 let mut index = 1;
                 while self.peek_kind_at(index) == Some(TokenKind::Star) {
