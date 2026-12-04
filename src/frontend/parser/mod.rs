@@ -2,9 +2,10 @@ pub mod ast;
 
 use crate::frontend::lexer::{Lexer, token::Token, token::TokenKind};
 use crate::frontend::parser::ast::{
-    BinaryOp, ExprKind, ExprNode, Node, StmtKind, StmtNode, UnaryOp,
+    BinaryOp, ExprKind, ExprNode, Node, StmtKind, StmtNode, Type, UnaryOp,
 };
 use miette::{Diagnostic, NamedSource, SourceSpan};
+use std::collections::VecDeque;
 use thiserror::Error;
 use utils::Location;
 
@@ -63,26 +64,45 @@ pub enum ParseError {
 
 struct Parser<'a> {
     lexer: Lexer<'a>,
-    peeked: Option<Token>,
+    /// Tokens read from the lexer but not consumed yet. A small lookahead is
+    /// needed to tell a variable declaration apart from an expression.
+    peeked: VecDeque<Token>,
 }
 
 impl<'a> Parser<'a> {
     fn new(lexer: Lexer<'a>) -> Self {
         Self {
             lexer,
-            peeked: None,
+            peeked: VecDeque::new(),
+        }
+    }
+
+    fn fill_lookahead(&mut self, len: usize) {
+        while self.peeked.len() < len {
+            match self.lexer.next() {
+                Some(token) => self.peeked.push_back(token),
+                None => break,
+            }
         }
     }
 
     fn peek_kind(&mut self) -> Option<TokenKind> {
-        if self.peeked.is_none() {
-            self.peeked = self.lexer.next();
-        }
-        self.peeked.as_ref().map(|token| token.kind.clone())
+        self.peek_kind_at(0)
+    }
+
+    fn peek_kind_at(&mut self, index: usize) -> Option<TokenKind> {
+        self.fill_lookahead(index + 1);
+        self.peeked.get(index).map(|token| token.kind.clone())
     }
 
     fn next_token(&mut self) -> Option<Token> {
-        self.peeked.take().or_else(|| self.lexer.next())
+        self.fill_lookahead(1);
+        self.peeked.pop_front()
+    }
+
+    fn peek_pos(&mut self) -> Option<Location> {
+        self.fill_lookahead(1);
+        self.peeked.front().map(|token| token.pos)
     }
 
     fn token_span(&self, token: &Token) -> SourceSpan {
@@ -168,6 +188,8 @@ impl<'a> Parser<'a> {
                 })?;
                 Ok(Node::new(ExprKind::FloatLit(value), token.pos))
             }
+            TokenKind::String(s) => Ok(Node::new(ExprKind::StringLit(s), token.pos)),
+            TokenKind::Ident(name) => Ok(Node::new(ExprKind::Variable(name), token.pos)),
             TokenKind::Minus => {
                 let expr = self.parse_expr_bp(PREFIX_BINDING_POWER)?;
                 Ok(Node::new(
@@ -200,6 +222,80 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn parse_type(&mut self) -> Result<Type, ParseError> {
+        let token = match self.next_token() {
+            Some(token) => token,
+            None => return Err(self.unexpected_eof()),
+        };
+        let mut ty = match token.kind {
+            TokenKind::VoidT => Type::Void,
+            TokenKind::IntT => Type::Int,
+            TokenKind::FloatT => Type::Float,
+            TokenKind::Ident(name) if name == "string" => Type::String,
+            TokenKind::Ident(name) => Type::Named(name),
+            _ => return Err(self.unexpected_token(&token)),
+        };
+
+        while self.peek_kind() == Some(TokenKind::Star) {
+            self.next_token();
+            ty = Type::Pointer(Box::new(ty));
+        }
+
+        Ok(ty)
+    }
+
+    /// Returns true when the upcoming tokens can start a variable declaration.
+    ///
+    /// An identifier can also start an expression, so a user-defined type must
+    /// be followed by another identifier (the variable name), optionally with
+    /// pointer stars in between.
+    fn looks_like_var_decl(&mut self) -> bool {
+        match self.peek_kind() {
+            Some(TokenKind::VoidT | TokenKind::IntT | TokenKind::FloatT) => true,
+            Some(TokenKind::Ident(_)) => {
+                let mut index = 1;
+                while self.peek_kind_at(index) == Some(TokenKind::Star) {
+                    index += 1;
+                }
+                matches!(self.peek_kind_at(index), Some(TokenKind::Ident(_)))
+            }
+            _ => false,
+        }
+    }
+
+    fn parse_var_decl(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
+        let pos = self.peek_pos().ok_or_else(|| self.unexpected_eof())?;
+        let ty = self.parse_type()?;
+
+        let name_token = match self.next_token() {
+            Some(token) => token,
+            None => return Err(self.unexpected_eof()),
+        };
+        let name = match name_token.kind {
+            TokenKind::Ident(name) => name,
+            _ => return Err(self.unexpected_token(&name_token)),
+        };
+
+        let init = if self.peek_kind() == Some(TokenKind::Equal) {
+            self.next_token();
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+
+        self.expect(TokenKind::SemiColon)?;
+        stmts.push(Node::new(StmtKind::VarDecl { ty, name, init }, pos));
+        Ok(())
+    }
+
+    fn parse_expr_stmt(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
+        let expr = self.parse_expr()?;
+        let pos = expr.pos;
+        self.expect(TokenKind::SemiColon)?;
+        stmts.push(Node::new(StmtKind::Expr(expr), pos));
+        Ok(())
+    }
+
     fn parse_return_stmt(
         &mut self,
         return_token: Token,
@@ -224,11 +320,18 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_stmts(&mut self, stmts: &mut Vec<StmtNode>) -> Result<(), ParseError> {
-        while let Some(token) = self.next_token() {
-            if token.kind == TokenKind::Return {
-                self.parse_return_stmt(token, stmts)?;
-            } else {
-                return Err(self.unexpected_token(&token));
+        while let Some(kind) = self.peek_kind() {
+            match kind {
+                TokenKind::Return => {
+                    let token = self.next_token().expect("return token was peeked");
+                    self.parse_return_stmt(token, stmts)?;
+                }
+                TokenKind::SemiColon => {
+                    self.next_token();
+                }
+                TokenKind::RBrace => break,
+                _ if self.looks_like_var_decl() => self.parse_var_decl(stmts)?,
+                _ => self.parse_expr_stmt(stmts)?,
             }
         }
         Ok(())
@@ -362,6 +465,153 @@ mod tests {
                 loc(1, 1),
             ),
             nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_var_decl_with_initializer() {
+        let test_str = "int x = 69;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::Int,
+                    name: "x".to_string(),
+                    init: Some(ast(IntLit(69), loc(1, 9))),
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_var_decl_without_initializer() {
+        let test_str = "int x;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::Int,
+                    name: "x".to_string(),
+                    init: None,
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_float_var_decl() {
+        let test_str = "float pi = 2.5;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::Float,
+                    name: "pi".to_string(),
+                    init: Some(ast(FloatLit(2.5), loc(1, 12))),
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_string_var_decl() {
+        let test_str = "string name;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::String,
+                    name: "name".to_string(),
+                    init: None,
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_pointer_var_decl() {
+        let test_str = "Dog *dog;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::Pointer(Box::new(Type::Named("Dog".to_string()))),
+                    name: "dog".to_string(),
+                    init: None,
+                },
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_variable_references_in_expression() {
+        let test_str = "return x + y;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Return(binary(
+                    BinaryOp::Add,
+                    ast(Variable("x".to_string()), loc(1, 8)),
+                    ast(Variable("y".to_string()), loc(1, 12)),
+                    loc(1, 8),
+                )),
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_expression_statement() {
+        let test_str = "x + y;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(
+            ast(
+                Expr(binary(
+                    BinaryOp::Add,
+                    ast(Variable("x".to_string()), loc(1, 1)),
+                    ast(Variable("y".to_string()), loc(1, 5)),
+                    loc(1, 1),
+                )),
+                loc(1, 1),
+            ),
+            nodes[0]
+        );
+    }
+
+    #[test]
+    fn parse_multiple_var_decls() {
+        let test_str = "int x = 69;\nint y = 420;";
+        let mut parser = Parser::new(Lexer::new("test", test_str));
+        let nodes = parser.parse();
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(
+            ast(
+                VarDecl {
+                    ty: Type::Int,
+                    name: "y".to_string(),
+                    init: Some(ast(IntLit(420), loc(2, 9))),
+                },
+                loc(2, 1),
+            ),
+            nodes[1]
         );
     }
 
