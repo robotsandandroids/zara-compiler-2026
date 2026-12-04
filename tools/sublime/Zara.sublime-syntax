@@ -1,0 +1,81 @@
+%YAML 1.2
+---
+name: Zara
+file_extensions:
+  - zara
+scope: source.zara
+
+contexts:
+  main:
+    - include: comments
+    - include: functions
+    - include: calls
+    - include: keywords
+    - include: types
+    - include: named-types
+    - include: numbers
+    - include: strings
+    - include: operators
+
+  comments:
+    - match: '//.*$'
+      scope: comment.line.double-slash.zara
+    - match: '/\*'
+      scope: punctuation.definition.comment.begin.zara
+      push:
+        - meta_scope: comment.block.zara
+        - match: '\*/'
+          scope: punctuation.definition.comment.end.zara
+          pop: true
+
+  functions:
+    - match: '\b(fn)\s+((?:void|int|float|string|[A-Za-z_]\w*)\s*\*?)\s+([A-Za-z_]\w*)'
+      captures:
+        1: storage.type.function.zara
+        2: storage.type.zara
+        3: entity.name.function.zara
+
+  calls:
+    - match: '\b(?!(?:if|else|for|while|return|new|dynamic_cast|fn|class|archetype|impl|extends|alias|void|int|float|string)\b)[A-Za-z_]\w*(?=\s*\()'
+      scope: entity.name.function.call.zara
+
+  keywords:
+    - match: '\b(if|else|for|while|return)\b'
+      scope: keyword.control.zara
+    - match: '\b(new|dynamic_cast)\b'
+      scope: keyword.operator.zara
+    - match: '\b(class|archetype|impl|extends|alias)\b'
+      scope: storage.type.zara
+    - match: '\bself\b'
+      scope: variable.language.zara
+
+  types:
+    - match: '\b(void|int|float|string)\b'
+      scope: storage.type.primitive.zara
+
+  named-types:
+    - match: '\b[A-Z][A-Za-z0-9_]*\b'
+      scope: entity.name.type.zara
+
+  numbers:
+    - match: '\b\d+\.\d+\b'
+      scope: constant.numeric.float.zara
+    - match: '\b\d+\b'
+      scope: constant.numeric.integer.zara
+
+  strings:
+    - match: '"'
+      scope: punctuation.definition.string.begin.zara
+      push:
+        - meta_scope: string.quoted.double.zara
+        - match: '\\.'
+          scope: constant.character.escape.zara
+        - match: '"'
+          scope: punctuation.definition.string.end.zara
+          pop: true
+
+  operators:
+    - match: '==|!=|<=|>=|[+\-*/<>=!&]'
+      scope: keyword.operator.zara
+    - match: '[(){}\[\],.;]'
+      scope: punctuation.separator.zara
