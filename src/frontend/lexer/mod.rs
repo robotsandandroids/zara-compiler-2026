@@ -103,6 +103,8 @@ impl<'a> Lexer<'a> {
             "alias" => self.make_token(TokenKind::Alias),
             "impl" => self.make_token(TokenKind::Impl),
             "new" => self.make_token(TokenKind::New),
+            "self" => self.make_token(TokenKind::SelfKw),
+            "dynamic_cast" => self.make_token(TokenKind::DynamicCast),
             "return" => self.make_token(TokenKind::Return),
             "void" => self.make_token(TokenKind::VoidT),
             "while" => self.make_token(TokenKind::While),
@@ -463,6 +465,14 @@ mod tests {
         assert_eq!(tok(Return, 14, 1, 69), lexer.next_token());
         assert_eq!(tok(StringT, 15, 1, 76), lexer.next_token());
         assert_eq!(tok(Alias, 16, 1, 83), lexer.next_token());
+    }
+
+    #[test]
+    fn class_expression_keywords() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "self dynamic_cast");
+        assert_eq!(tok(SelfKw, 1, 1, 0), lexer.next_token());
+        assert_eq!(tok(DynamicCast, 1, 6, 5), lexer.next_token());
     }
 
     #[test]

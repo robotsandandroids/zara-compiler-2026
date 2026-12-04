@@ -45,6 +45,7 @@
                | <variable_declaration> <field_list>
 
 # impl blocks add functions to a class, optionally for an archetype
+# "impl Dog" targets Dog; "impl Animal for Dog" implements Animal on Dog.
 <impl> ::= "impl" <identifier> <for_opt> "{" <function> <function_list> "}"
 <for_opt> ::= "" | "for" <identifier>
 
