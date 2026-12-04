@@ -19,6 +19,7 @@ archetype = "archetype" identifier "{" function { function } "}" ;
 class = "class" identifier [ "extends" identifier ] "{" { variable_declaration } "}" ;
 
 # impl blocks add functions to a class, optionally for an archetype
+# `impl Dog` targets Dog; `impl Animal for Dog` implements Animal on Dog.
 impl = "impl" identifier [ "for" identifier ] "{" function { function } "}" ;
 
 # Type aliases give an existing type a new name
