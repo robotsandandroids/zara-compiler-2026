@@ -1,0 +1,36 @@
+{
+  "name": "zara-language",
+  "displayName": "Zara",
+  "description": "Syntax highlighting for the Zara programming language",
+  "version": "0.1.0",
+  "publisher": "zara-lang",
+  "license": "Unlicense",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "zara",
+        "aliases": [
+          "Zara",
+          "zara"
+        ],
+        "extensions": [
+          ".zara"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "zara",
+        "scopeName": "source.zara",
+        "path": "./syntaxes/zara.tmLanguage.json"
+      }
+    ]
+  }
+}

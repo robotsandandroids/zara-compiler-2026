@@ -1,0 +1,166 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Zara",
+  "scopeName": "source.zara",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#calls"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#named-types"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.zara",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.zara",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "name": "meta.function.zara",
+          "begin": "\\b(fn)\\s+((?:void|int|float|string|[A-Za-z_]\\w*)\\s*\\*?)\\s+([A-Za-z_]\\w*)",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.function.zara"
+            },
+            "2": {
+              "name": "storage.type.zara"
+            },
+            "3": {
+              "name": "entity.name.function.zara"
+            }
+          },
+          "end": "(?=\\s*[({;])"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "entity.name.function.call.zara",
+          "match": "\\b(?!(?:if|else|for|while|return|new|dynamic_cast|fn|class|archetype|impl|extends|alias|void|int|float|string)\\b)[A-Za-z_]\\w*(?=\\s*\\()"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "name": "storage.type.zara",
+          "match": "\\b(class|archetype|impl|extends|alias)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.zara",
+          "match": "\\b(if|else|for|while|return)\\b"
+        },
+        {
+          "name": "keyword.operator.zara",
+          "match": "\\b(new|dynamic_cast)\\b"
+        },
+        {
+          "name": "variable.language.zara",
+          "match": "\\bself\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.zara",
+          "match": "\\b(void|int|float|string)\\b"
+        }
+      ]
+    },
+    "named-types": {
+      "patterns": [
+        {
+          "name": "entity.name.type.zara",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.zara",
+          "match": "\\b\\d+\\.\\d+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.zara",
+          "match": "\\b\\d+\\b"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.zara",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.zara",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.zara",
+          "match": "==|!=|<=|>=|[-+*/<>=!&]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.zara",
+          "match": "[(){}\\[\\],.;]"
+        }
+      ]
+    }
+  }
+}
