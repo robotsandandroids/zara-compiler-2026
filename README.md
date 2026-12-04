@@ -25,8 +25,8 @@ cargo run -- examples/hello_world.zara
 
 ### Language grammar
 
-Sample grammars for the syntax used by the examples are available in
-[`examples/zara.bnf`](examples/zara.bnf) and [`examples/zara.ebnf`](examples/zara.ebnf).
+The grammar for the syntax used by the examples is available in
+[`examples/zara.ebnf`](examples/zara.ebnf).
 
 ### Running tests
 

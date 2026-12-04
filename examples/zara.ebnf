@@ -1,10 +1,10 @@
-program = { declaration } ;
+program = declaration { declaration } ;
 
 declaration = function | archetype | class | impl | type_alias ;
 
-# A function has a body in { }, or is a prototype ending in ;
+# A function has a block body, a single-statement body, or is a prototype ending in ;
 function = "fn" type identifier "(" [ parameter_list ] ")" function_body ;
-function_body = ";" | "{" { statement } "}" ;
+function_body = ";" | block | statement ;
 parameter_list = parameter { "," parameter } ;
 parameter = type identifier ;
 
@@ -13,19 +13,29 @@ type = base_type [ "*" ] ;
 base_type = "void" | "int" | "string" | identifier ;
 
 # Archetypes declare function prototypes
-archetype = "archetype" identifier "{" { function } "}" ;
+archetype = "archetype" identifier "{" function { function } "}" ;
 
 # Classes hold fields and may extend another class
 class = "class" identifier [ "extends" identifier ] "{" { variable_declaration } "}" ;
 
 # impl blocks add functions to a class, optionally for an archetype
-impl = "impl" identifier [ "for" identifier ] "{" { function } "}" ;
+impl = "impl" identifier [ "for" identifier ] "{" function { function } "}" ;
 
 # Type aliases give an existing type a new name
 type_alias = "alias" identifier "=" type ";" ;
 
 # Statements
-statement = variable_declaration | "return" expression ";" | expression ";" ;
+statement = block
+          | if_statement
+          | variable_declaration
+          | "return" expression ";"
+          | expression ";" ;
+
+# Blocks are statements of their own, as in C
+block = "{" { statement } "}" ;
+
+if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
+
 variable_declaration = type identifier [ "=" expression ] ";" ;
 
 # Expressions: literals, calls, field access, arithmetic, new, dynamic_cast

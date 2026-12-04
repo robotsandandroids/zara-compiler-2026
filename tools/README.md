@@ -11,7 +11,7 @@ language.
 | Sublime Text | `sublime/` | `.sublime-syntax` |
 
 The definitions cover the language as described in
-[`examples/zara.bnf`](../examples/zara.bnf): keywords, declarations, built-in
+[`examples/zara.ebnf`](../examples/zara.ebnf): keywords, declarations, built-in
 types, named types, functions, strings, numbers, comments, operators, blocks,
 `if`/`else`, and one-line function bodies.
 
