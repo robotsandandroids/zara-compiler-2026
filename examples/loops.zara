@@ -1,0 +1,23 @@
+fn void main() {
+    int i = 0;
+
+    while (i < 3) {
+        writeln("{}", i);
+        i = i + 1;
+    }
+
+    while (i < 6) i = i + 1;
+
+    for (int j = 0; j < 3; j = j + 1) {
+        writeln("{}", j);
+    }
+
+    for (; i < 8; i = i + 1) writeln("{}", i);
+
+    do {
+        writeln("{}", i);
+        i = i + 1;
+    } while (i < 10);
+
+    do writeln("done"); while (i < 0);
+}

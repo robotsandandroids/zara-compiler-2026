@@ -40,6 +40,7 @@ pub enum TokenKind {
     If,
     Else,
     While,
+    Do,
     Archetype,
     Return,
     Eof,

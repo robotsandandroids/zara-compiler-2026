@@ -326,10 +326,84 @@ impl<'a> Parser<'a> {
         ))
     }
 
+    fn parse_while_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let while_token = self.expect_token(TokenKind::While)?;
+        self.expect(TokenKind::LParen)?;
+        let condition = self.parse_expr()?;
+        self.expect(TokenKind::RParen)?;
+        let body = Box::new(self.parse_statement()?);
+
+        Ok(Node::new(
+            StmtKind::While { condition, body },
+            while_token.pos,
+        ))
+    }
+
+    fn parse_do_while_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let do_token = self.expect_token(TokenKind::Do)?;
+        let body = Box::new(self.parse_statement()?);
+
+        self.expect(TokenKind::While)?;
+        self.expect(TokenKind::LParen)?;
+        let condition = self.parse_expr()?;
+        self.expect(TokenKind::RParen)?;
+        self.expect(TokenKind::SemiColon)?;
+
+        Ok(Node::new(
+            StmtKind::DoWhile { body, condition },
+            do_token.pos,
+        ))
+    }
+
+    fn parse_for_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let for_token = self.expect_token(TokenKind::For)?;
+        self.expect(TokenKind::LParen)?;
+
+        let init = if self.peek_kind() == Some(TokenKind::SemiColon) {
+            self.next_token();
+            None
+        } else if self.looks_like_var_decl() {
+            Some(Box::new(self.parse_var_decl()?))
+        } else {
+            Some(Box::new(self.parse_expr_stmt()?))
+        };
+
+        let condition = if self.peek_kind() == Some(TokenKind::SemiColon) {
+            self.next_token();
+            None
+        } else {
+            let condition = self.parse_expr()?;
+            self.expect(TokenKind::SemiColon)?;
+            Some(condition)
+        };
+
+        let update = if self.peek_kind() == Some(TokenKind::RParen) {
+            None
+        } else {
+            Some(self.parse_expr()?)
+        };
+
+        self.expect(TokenKind::RParen)?;
+        let body = Box::new(self.parse_statement()?);
+
+        Ok(Node::new(
+            StmtKind::For {
+                init,
+                condition,
+                update,
+                body,
+            },
+            for_token.pos,
+        ))
+    }
+
     fn parse_statement(&mut self) -> Result<StmtNode, ParseError> {
         match self.peek_kind() {
             Some(TokenKind::LBrace) => self.parse_block_stmt(),
             Some(TokenKind::If) => self.parse_if_stmt(),
+            Some(TokenKind::While) => self.parse_while_stmt(),
+            Some(TokenKind::Do) => self.parse_do_while_stmt(),
+            Some(TokenKind::For) => self.parse_for_stmt(),
             Some(TokenKind::Return) => {
                 let token = self.next_token().expect("return token was peeked");
                 self.parse_return_stmt(token)
@@ -1024,5 +1098,67 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn parse_loops_with_block_and_inline_bodies() {
+        let source = r#"
+            fn void main() {
+                int i = 0;
+                while (i < 3) { i = i + 1; }
+                while (i < 5) i = i + 1;
+                for (int j = 0; j < 2; j = j + 1) { writeln("{}", j); }
+                for (; i < 7; i = i + 1) writeln("{}", i);
+                do { i = i + 1; } while (i < 9);
+                do i = i + 1; while (i < 10);
+            }
+        "#;
+        let program = parse_program("test", source).unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+
+        assert_eq!(stmts.len(), 7);
+        assert!(matches!(stmts[1].kind, StmtKind::While { .. }));
+        assert!(matches!(stmts[2].kind, StmtKind::While { .. }));
+        assert!(matches!(
+            stmts[3].kind,
+            StmtKind::For { ref init, .. } if init.is_some()
+        ));
+        assert!(matches!(
+            stmts[4].kind,
+            StmtKind::For {
+                init: None,
+                condition: Some(_),
+                update: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(stmts[5].kind, StmtKind::DoWhile { .. }));
+        assert!(matches!(stmts[6].kind, StmtKind::DoWhile { .. }));
+    }
+
+    #[test]
+    fn parse_loops_example() {
+        let source = include_str!("../../../examples/loops.zara");
+        let program = parse_program("loops.zara", source).unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+        assert_eq!(stmts.len(), 7);
     }
 }
