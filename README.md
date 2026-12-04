@@ -23,9 +23,16 @@ The compiler can process `.zara` files. Example files are available in the `exam
 cargo run -- examples/hello_world.zara
 ```
 
+To print the parsed syntax tree for a file:
+
+```bash
+cargo run -- --parse examples/conditionals.zara
+```
+
 ### Language grammar
 
 The grammar for the syntax used by the examples is available in
+[`examples/zara.bnf`](examples/zara.bnf) and
 [`examples/zara.ebnf`](examples/zara.ebnf).
 
 ### Running tests

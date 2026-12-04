@@ -37,6 +37,8 @@ pub enum TokenKind {
     StringT,
     Alias,
     Fn,
+    If,
+    Else,
     While,
     Archetype,
     Return,
