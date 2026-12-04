@@ -9,9 +9,9 @@
                 | <impl>
                 | <type_alias>
 
-# Functions: a body in { }, or a prototype ending in ;
+# Functions: a block body, a single-statement body, or a prototype ending in ;
 <function> ::= "fn" <type> <identifier> "(" <parameter_list_opt> ")" <function_body>
-<function_body> ::= ";" | "{" <statement_list_opt> "}"
+<function_body> ::= ";" | <block> | <statement>
 
 <parameter_list_opt> ::= "" | <parameter_list>
 <parameter_list> ::= <parameter>
@@ -45,9 +45,17 @@
 <statement_list_opt> ::= "" | <statement_list>
 <statement_list> ::= <statement>
                    | <statement> <statement_list>
-<statement> ::= <variable_declaration>
+<statement> ::= <block>
+              | <if_statement>
+              | <variable_declaration>
               | <return_statement>
               | <expression> ";"
+
+# Blocks are statements of their own, as in C
+<block> ::= "{" <statement_list_opt> "}"
+
+<if_statement> ::= "if" "(" <expression> ")" <statement> <else_opt>
+<else_opt> ::= "" | "else" <statement>
 
 <variable_declaration> ::= <type> <identifier> <initializer_opt> ";"
 <initializer_opt> ::= "" | "=" <expression>
