@@ -1,0 +1,18 @@
+WARNING: The symbol CLASS is not reachable from the grammar's start symbol.
+
+WARNING: The symbol ARCHETYPE is not reachable from the grammar's start symbol.
+
+WARNING: The symbol IMPL is not reachable from the grammar's start symbol.
+
+WARNING: The symbol EXTENDS is not reachable from the grammar's start symbol.
+
+WARNING: The symbol NEW is not reachable from the grammar's start symbol.
+
+WARNING: The symbol LBRACK is not reachable from the grammar's start symbol.
+
+WARNING: The symbol RBRACK is not reachable from the grammar's start symbol.
+
+WARNING: The symbol AMP is not reachable from the grammar's start symbol.
+
+WARNING: The symbol ILLEGAL is not reachable from the grammar's start symbol.
+

@@ -1,0 +1,12 @@
+[package]
+name = "zara-lr-parser"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+miette = { version = "7.6.0", features = ["fancy"] }
+thiserror = "2.0.21"
+rustlr = "0.6.7"
+utils = { path = "../crates/utils" }

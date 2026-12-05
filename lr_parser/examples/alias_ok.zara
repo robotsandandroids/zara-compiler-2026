@@ -1,0 +1,8 @@
+alias Age = int;
+alias Text = string;
+
+fn void main() {
+    Age a = 25;
+    Text name = "Zara";
+    writeln(name, a);
+}
