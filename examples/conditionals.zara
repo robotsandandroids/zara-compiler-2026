@@ -1,0 +1,13 @@
+fn void main() {
+    int score = 72;
+
+    if (score >= 50) {
+        writeln("pass");
+    } else {
+        writeln("fail");
+    }
+
+    if (score >= 90) writeln("excellent");
+    else if (score >= 70) writeln("good");
+    else writeln("keep trying");
+}

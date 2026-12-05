@@ -96,6 +96,8 @@ impl<'a> Lexer<'a> {
             "fn" => self.make_token(TokenKind::Fn),
             "for" => self.make_token(TokenKind::For),
             "float" => self.make_token(TokenKind::FloatT),
+            "if" => self.make_token(TokenKind::If),
+            "else" => self.make_token(TokenKind::Else),
             "int" => self.make_token(TokenKind::IntT),
             "string" => self.make_token(TokenKind::StringT),
             "alias" => self.make_token(TokenKind::Alias),
@@ -443,22 +445,24 @@ mod tests {
         use TokenKind::*;
         let mut lexer = Lexer::new(
             "test",
-            "class\nint\narchetype\nfloat\nfn\nvoid\nimpl\nfor\nwhile\nextends\nnew\nreturn\nstring\nalias\n",
+            "class\nint\narchetype\nfloat\nfn\nif\nelse\nvoid\nimpl\nfor\nwhile\nextends\nnew\nreturn\nstring\nalias\n",
         );
         assert_eq!(tok(Class, 1, 1, 0), lexer.next_token());
         assert_eq!(tok(IntT, 2, 1, 6), lexer.next_token());
         assert_eq!(tok(Archetype, 3, 1, 10), lexer.next_token());
         assert_eq!(tok(FloatT, 4, 1, 20), lexer.next_token());
         assert_eq!(tok(Fn, 5, 1, 26), lexer.next_token());
-        assert_eq!(tok(VoidT, 6, 1, 29), lexer.next_token());
-        assert_eq!(tok(Impl, 7, 1, 34), lexer.next_token());
-        assert_eq!(tok(For, 8, 1, 39), lexer.next_token());
-        assert_eq!(tok(While, 9, 1, 43), lexer.next_token());
-        assert_eq!(tok(Extends, 10, 1, 49), lexer.next_token());
-        assert_eq!(tok(New, 11, 1, 57), lexer.next_token());
-        assert_eq!(tok(Return, 12, 1, 61), lexer.next_token());
-        assert_eq!(tok(StringT, 13, 1, 68), lexer.next_token());
-        assert_eq!(tok(Alias, 14, 1, 75), lexer.next_token());
+        assert_eq!(tok(If, 6, 1, 29), lexer.next_token());
+        assert_eq!(tok(Else, 7, 1, 32), lexer.next_token());
+        assert_eq!(tok(VoidT, 8, 1, 37), lexer.next_token());
+        assert_eq!(tok(Impl, 9, 1, 42), lexer.next_token());
+        assert_eq!(tok(For, 10, 1, 47), lexer.next_token());
+        assert_eq!(tok(While, 11, 1, 51), lexer.next_token());
+        assert_eq!(tok(Extends, 12, 1, 57), lexer.next_token());
+        assert_eq!(tok(New, 13, 1, 65), lexer.next_token());
+        assert_eq!(tok(Return, 14, 1, 69), lexer.next_token());
+        assert_eq!(tok(StringT, 15, 1, 76), lexer.next_token());
+        assert_eq!(tok(Alias, 16, 1, 83), lexer.next_token());
     }
 
     #[test]

@@ -1,8 +1,11 @@
 mod frontend;
+
 use crate::frontend::lexer::Lexer;
+use crate::frontend::parser::parse_program;
 use clap::{CommandFactory, Parser, error::ErrorKind};
+use miette::Report;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// Zara Compiler
@@ -15,9 +18,33 @@ struct Args {
     /// Lexically analyze a file
     #[arg(short, long)]
     lex: bool,
+    /// Parse a file and print its syntax tree
+    #[arg(short, long)]
+    parse: bool,
     /// Print the zen of zara then exit
     #[arg(short, long)]
     zen: bool,
+}
+
+fn read_source(file_path: &Path) -> Result<(String, String), ExitCode> {
+    let ext = file_path.extension();
+    if ext.is_none() || ext.unwrap() != "zara" {
+        eprintln!(
+            "ERROR: file {} does not have .zara extension",
+            file_path.display()
+        );
+        return Err(ExitCode::from(2));
+    }
+
+    let source = match fs::read_to_string(file_path) {
+        Ok(source) => source,
+        Err(err) => {
+            eprintln!("ERROR: failed to read file {}: {err}", file_path.display());
+            return Err(ExitCode::from(2));
+        }
+    };
+
+    Ok((file_path.display().to_string(), source))
 }
 
 fn main() -> ExitCode {
@@ -38,29 +65,33 @@ fn main() -> ExitCode {
         println!("- S2l0dWt1IFN1Y2tz");
         return ExitCode::SUCCESS;
     }
+    if args.parse {
+        for file_path in args.files {
+            let (name, source) = match read_source(&file_path) {
+                Ok(source) => source,
+                Err(code) => return code,
+            };
+            match parse_program(&name, &source) {
+                Ok(program) => println!("{program:#?}"),
+                Err(err) => {
+                    eprintln!("{:?}", Report::new(err));
+                    return ExitCode::from(1);
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
     if args.lex {
         for file_path in args.files {
-            let ext = file_path.extension();
-            if ext.is_none() || ext.unwrap() != "zara" {
-                eprintln!(
-                    "ERROR: file {} does not have .zara extension",
-                    file_path.display()
-                );
-                std::process::exit(2);
-            }
-            let file = match fs::read_to_string(&file_path) {
-                Ok(file) => file,
-                Err(err) => {
-                    eprintln!("ERROR: failed to read file {}: {err}", file_path.display());
-                    std::process::exit(2);
-                }
+            let (name, source) = match read_source(&file_path) {
+                Ok(source) => source,
+                Err(code) => return code,
             };
             println!(
                 "===========Lexical Analysis({})==============",
                 file_path.display()
             );
-            let name = file_path.display().to_string();
-            let lexer = Lexer::new(&name, &file);
+            let lexer = Lexer::new(&name, &source);
             for token in lexer {
                 println!("{:?}", token);
             }
