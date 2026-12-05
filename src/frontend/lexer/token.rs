@@ -29,6 +29,8 @@ pub enum TokenKind {
     Extends,
     Class,
     New,
+    SelfKw,
+    DynamicCast,
     Impl,
     For,
     VoidT,

@@ -14,12 +14,16 @@ impl<K> Node<K> {
 
 pub type Program = Vec<DeclNode>;
 pub type DeclNode = Node<DeclKind>;
+pub type FunctionNode = Node<FunctionDecl>;
 pub type StmtNode = Node<StmtKind>;
 pub type ExprNode = Node<ExprKind>;
 
 #[derive(Debug, PartialEq)]
 pub enum DeclKind {
     Function(FunctionDecl),
+    Archetype(ArchetypeDecl),
+    Class(ClassDecl),
+    Impl(ImplDecl),
     TypeAlias { name: String, ty: Type },
 }
 
@@ -36,6 +40,32 @@ pub struct FunctionDecl {
 pub struct Param {
     pub ty: Type,
     pub name: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ArchetypeDecl {
+    pub name: String,
+    pub methods: Vec<FunctionNode>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ClassDecl {
+    pub name: String,
+    pub extends: Option<String>,
+    pub fields: Vec<FieldDecl>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct FieldDecl {
+    pub ty: Type,
+    pub name: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ImplDecl {
+    pub target: String,
+    pub archetype: Option<String>,
+    pub methods: Vec<FunctionNode>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -73,6 +103,12 @@ pub enum ExprKind {
         object: Box<ExprNode>,
         name: String,
     },
+    SelfRef,
+    New {
+        class: String,
+        args: Vec<ExprNode>,
+    },
+    DynamicCast(Box<ExprNode>),
     Assign {
         target: Box<ExprNode>,
         value: Box<ExprNode>,

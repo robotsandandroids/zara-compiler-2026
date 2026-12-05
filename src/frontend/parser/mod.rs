@@ -2,8 +2,8 @@ pub mod ast;
 
 use crate::frontend::lexer::{Lexer, token::Token, token::TokenKind};
 use crate::frontend::parser::ast::{
-    BinaryOp, DeclKind, DeclNode, ExprKind, ExprNode, FunctionDecl, Node, Param, Program, StmtKind,
-    StmtNode, Type, UnaryOp,
+    ArchetypeDecl, BinaryOp, ClassDecl, DeclKind, DeclNode, ExprKind, ExprNode, FieldDecl,
+    FunctionDecl, FunctionNode, ImplDecl, Node, Param, Program, StmtKind, StmtNode, Type, UnaryOp,
 };
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::collections::VecDeque;
@@ -154,7 +154,13 @@ impl<'a> Parser<'a> {
 
     fn parse_declaration(&mut self) -> Result<DeclNode, ParseError> {
         match self.peek_kind() {
-            Some(TokenKind::Fn) => self.parse_function_decl(),
+            Some(TokenKind::Fn) => {
+                let function = self.parse_function_decl()?;
+                Ok(Node::new(DeclKind::Function(function.kind), function.pos))
+            }
+            Some(TokenKind::Archetype) => self.parse_archetype_decl(),
+            Some(TokenKind::Class) => self.parse_class_decl(),
+            Some(TokenKind::Impl) => self.parse_impl_decl(),
             Some(TokenKind::Alias) => {
                 let (pos, name, ty) = self.parse_type_alias_parts()?;
                 Ok(Node::new(DeclKind::TypeAlias { name, ty }, pos))
@@ -166,7 +172,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_function_decl(&mut self) -> Result<DeclNode, ParseError> {
+    fn parse_function_decl(&mut self) -> Result<FunctionNode, ParseError> {
         let fn_token = self.expect_token(TokenKind::Fn)?;
         let return_type = self.parse_type()?;
         let name = self.expect_ident()?;
@@ -185,13 +191,91 @@ impl<'a> Parser<'a> {
         };
 
         Ok(Node::new(
-            DeclKind::Function(FunctionDecl {
+            FunctionDecl {
                 name,
                 return_type,
                 params,
                 body,
-            }),
+            },
             fn_token.pos,
+        ))
+    }
+
+    fn parse_archetype_decl(&mut self) -> Result<DeclNode, ParseError> {
+        let archetype_token = self.expect_token(TokenKind::Archetype)?;
+        let name = self.expect_ident()?;
+        self.expect(TokenKind::LBrace)?;
+
+        let mut methods = Vec::new();
+        while !matches!(self.peek_kind(), Some(TokenKind::RBrace | TokenKind::Eof)) {
+            methods.push(self.parse_function_decl()?);
+        }
+        self.expect(TokenKind::RBrace)?;
+
+        Ok(Node::new(
+            DeclKind::Archetype(ArchetypeDecl { name, methods }),
+            archetype_token.pos,
+        ))
+    }
+
+    fn parse_class_decl(&mut self) -> Result<DeclNode, ParseError> {
+        let class_token = self.expect_token(TokenKind::Class)?;
+        let name = self.expect_ident()?;
+
+        let extends = if self.peek_kind() == Some(TokenKind::Extends) {
+            self.next_token();
+            Some(self.expect_ident()?)
+        } else {
+            None
+        };
+
+        self.expect(TokenKind::LBrace)?;
+        let mut fields = Vec::new();
+        while !matches!(self.peek_kind(), Some(TokenKind::RBrace | TokenKind::Eof)) {
+            let ty = self.parse_type()?;
+            let name = self.expect_ident()?;
+            self.expect(TokenKind::SemiColon)?;
+            fields.push(FieldDecl { ty, name });
+        }
+        self.expect(TokenKind::RBrace)?;
+
+        Ok(Node::new(
+            DeclKind::Class(ClassDecl {
+                name,
+                extends,
+                fields,
+            }),
+            class_token.pos,
+        ))
+    }
+
+    fn parse_impl_decl(&mut self) -> Result<DeclNode, ParseError> {
+        let impl_token = self.expect_token(TokenKind::Impl)?;
+        let first_name = self.expect_ident()?;
+
+        // `impl Dog` implements methods on Dog. `impl Animal for Dog` implements
+        // the Animal archetype on Dog, so the name after `for` is the target.
+        let (target, archetype) = if self.peek_kind() == Some(TokenKind::For) {
+            self.next_token();
+            (self.expect_ident()?, Some(first_name))
+        } else {
+            (first_name, None)
+        };
+
+        self.expect(TokenKind::LBrace)?;
+        let mut methods = Vec::new();
+        while !matches!(self.peek_kind(), Some(TokenKind::RBrace | TokenKind::Eof)) {
+            methods.push(self.parse_function_decl()?);
+        }
+        self.expect(TokenKind::RBrace)?;
+
+        Ok(Node::new(
+            DeclKind::Impl(ImplDecl {
+                target,
+                archetype,
+                methods,
+            }),
+            impl_token.pos,
         ))
     }
 
@@ -483,6 +567,20 @@ impl<'a> Parser<'a> {
             }
             TokenKind::String(s) => Ok(Node::new(ExprKind::StringLit(s), token.pos)),
             TokenKind::Ident(name) => Ok(Node::new(ExprKind::Variable(name), token.pos)),
+            TokenKind::SelfKw => Ok(Node::new(ExprKind::SelfRef, token.pos)),
+            TokenKind::New => {
+                let class = self.expect_ident()?;
+                self.expect(TokenKind::LParen)?;
+                let args = self.parse_arguments()?;
+                self.expect(TokenKind::RParen)?;
+                Ok(Node::new(ExprKind::New { class, args }, token.pos))
+            }
+            TokenKind::DynamicCast => {
+                self.expect(TokenKind::LParen)?;
+                let expr = self.parse_expr_bp(0)?;
+                self.expect(TokenKind::RParen)?;
+                Ok(Node::new(ExprKind::DynamicCast(Box::new(expr)), token.pos))
+            }
             TokenKind::Minus => {
                 let expr = self.parse_expr_bp(PREFIX_BINDING_POWER)?;
                 Ok(Node::new(
@@ -1024,5 +1122,170 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn parse_class_with_fields() {
+        let program = parse_program("test", "class Dog { string name; int age; }").unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Class(class) = &program[0].kind else {
+            panic!("expected a class");
+        };
+        assert_eq!(class.name, "Dog");
+        assert_eq!(class.extends, None);
+        assert_eq!(class.fields.len(), 2);
+        assert_eq!(class.fields[0].ty, Type::String);
+        assert_eq!(class.fields[0].name, "name");
+        assert_eq!(class.fields[1].ty, Type::Int);
+        assert_eq!(class.fields[1].name, "age");
+    }
+
+    #[test]
+    fn parse_class_extends() {
+        let program = parse_program("test", "class Chiwawa extends Dog {}").unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Class(class) = &program[0].kind else {
+            panic!("expected a class");
+        };
+        assert_eq!(class.name, "Chiwawa");
+        assert_eq!(class.extends.as_deref(), Some("Dog"));
+        assert!(class.fields.is_empty());
+    }
+
+    #[test]
+    fn parse_archetype() {
+        let program = parse_program(
+            "test",
+            "archetype Animal { fn void breathe(); fn void move(); }",
+        )
+        .unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Archetype(archetype) = &program[0].kind else {
+            panic!("expected an archetype");
+        };
+        assert_eq!(archetype.name, "Animal");
+        assert_eq!(archetype.methods.len(), 2);
+        assert_eq!(archetype.methods[0].kind.name, "breathe");
+        assert_eq!(archetype.methods[0].kind.return_type, Type::Void);
+        assert!(archetype.methods[0].kind.body.is_none());
+        assert_eq!(archetype.methods[1].kind.name, "move");
+    }
+
+    #[test]
+    fn parse_impl() {
+        let program = parse_program("test", "impl Dog { fn void bark() {} }").unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Impl(implementation) = &program[0].kind else {
+            panic!("expected an impl block");
+        };
+        assert_eq!(implementation.target, "Dog");
+        assert_eq!(implementation.archetype, None);
+        assert_eq!(implementation.methods.len(), 1);
+        assert_eq!(implementation.methods[0].kind.name, "bark");
+    }
+
+    #[test]
+    fn parse_impl_for_archetype() {
+        let program = parse_program("test", "impl Animal for Dog { fn void move() {} }").unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Impl(implementation) = &program[0].kind else {
+            panic!("expected an impl block");
+        };
+        assert_eq!(implementation.target, "Dog");
+        assert_eq!(implementation.archetype.as_deref(), Some("Animal"));
+        assert_eq!(implementation.methods.len(), 1);
+        assert_eq!(implementation.methods[0].kind.name, "move");
+    }
+
+    #[test]
+    fn parse_new_expression() {
+        let program = parse_program(
+            "test",
+            "fn void main() { Animal *animal = new Dog(\"Samo\"); }",
+        )
+        .unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+
+        let StmtKind::VarDecl {
+            init: Some(init), ..
+        } = &stmts[0].kind
+        else {
+            panic!("expected an initialized variable");
+        };
+        let ExprKind::New { class, args } = &init.kind else {
+            panic!("expected a new expression");
+        };
+        assert_eq!(class, "Dog");
+        assert_eq!(args.len(), 1);
+        assert!(matches!(args[0].kind, ExprKind::StringLit(ref s) if s == "Samo"));
+    }
+
+    #[test]
+    fn parse_self_expression() {
+        let program = parse_program("test", "fn void main() { self.name; }").unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+
+        let StmtKind::Expr(Node {
+            kind: ExprKind::Field { object, name },
+            ..
+        }) = &stmts[0].kind
+        else {
+            panic!("expected a field access");
+        };
+        assert_eq!(name, "name");
+        assert!(matches!(object.kind, ExprKind::SelfRef));
+    }
+
+    #[test]
+    fn parse_dynamic_cast_expression() {
+        let program = parse_program(
+            "test",
+            "fn void main() { Dog *dog = dynamic_cast(animal); }",
+        )
+        .unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+
+        let StmtKind::VarDecl {
+            init: Some(init), ..
+        } = &stmts[0].kind
+        else {
+            panic!("expected an initialized variable");
+        };
+        let ExprKind::DynamicCast(inner) = &init.kind else {
+            panic!("expected a dynamic_cast expression");
+        };
+        assert!(matches!(inner.kind, ExprKind::Variable(ref name) if name == "animal"));
     }
 }
