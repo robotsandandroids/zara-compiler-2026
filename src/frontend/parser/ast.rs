@@ -87,6 +87,20 @@ pub enum StmtKind {
         then_branch: Box<StmtNode>,
         else_branch: Option<Box<StmtNode>>,
     },
+    While {
+        condition: ExprNode,
+        body: Box<StmtNode>,
+    },
+    DoWhile {
+        body: Box<StmtNode>,
+        condition: ExprNode,
+    },
+    For {
+        init: Option<Box<StmtNode>>,
+        condition: Option<ExprNode>,
+        update: Option<ExprNode>,
+        body: Box<StmtNode>,
+    },
 }
 
 #[derive(Debug, PartialEq)]

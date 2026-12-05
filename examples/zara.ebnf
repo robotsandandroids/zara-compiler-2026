@@ -28,6 +28,9 @@ type_alias = "alias" identifier "=" type ";" ;
 # Statements
 statement = block
           | if_statement
+          | while_statement
+          | do_while_statement
+          | for_statement
           | variable_declaration
           | "return" expression ";"
           | expression ";" ;
@@ -36,6 +39,14 @@ statement = block
 block = "{" { statement } "}" ;
 
 if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
+
+while_statement = "while" "(" expression ")" statement ;
+do_while_statement = "do" statement "while" "(" expression ")" ";" ;
+
+# The loop body can be a block or a single statement.
+for_statement = "for" "(" [ for_init ] ";" [ expression ] ";" [ expression ] ")" statement ;
+for_init = for_var_decl | expression ;
+for_var_decl = type identifier [ "=" expression ] ;
 
 variable_declaration = type identifier [ "=" expression ] ";" ;
 
