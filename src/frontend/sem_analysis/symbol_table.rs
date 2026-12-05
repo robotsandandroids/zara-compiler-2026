@@ -54,6 +54,7 @@ mod tests{
             position: Location {row: 1, col:6},
         }
     }
+    //adding a new symbol
     #[test]
     fn test_add_symbol() {
         let mut table = SymbolTable::new();
@@ -61,5 +62,87 @@ mod tests{
         let result = table.add("age".to_string(), info);
         assert!(result);
         assert!(table.search("age"));
+    }
+    //. Test rejecting duplicate symbols
+    #[test]
+    fn test_reject_duplicate_symbol() {
+        let mut table = SymbolTable::new();
+
+        assert!(table.add("age".to_string(), create_symbol(20)));
+
+        assert!(!table.add("age".to_string(), create_symbol(30)));
+
+        let stored = table.retrieve("age").unwrap();
+
+        assert!(matches!(
+                stored.value.as_ref(),
+                Some(Value::Int(20))
+        ));
+    }
+
+    // Test updating an existing symbol
+    #[test]
+    fn test_update_existing_symbol() {
+        let mut table = SymbolTable::new();
+
+        table.add("age".to_string(), create_symbol(20));
+
+        assert!(table.update("age", create_symbol(25)));
+
+        let stored = table.retrieve("age").unwrap();
+
+        assert!(matches!(
+                stored.value.as_ref(),
+                Some(Value::Int(25))
+        ));
+    }
+
+    // Test updating a nonexistent symbol
+    #[test]
+    fn test_update_nonexistent_symbol() {
+        let mut table = SymbolTable::new();
+
+        assert!(!table.update("age", create_symbol(25)));
+    }
+
+    // Test searching for an existing symbol
+    #[test]
+    fn test_search_existing_symbol() {
+        let mut table = SymbolTable::new();
+
+        table.add("age".to_string(), create_symbol(20));
+
+        assert!(table.search("age"));
+    }
+
+    // Test searching for a nonexistent symbol
+    #[test]
+    fn test_search_nonexistent_symbol() {
+        let table = SymbolTable::new();
+
+        assert!(!table.search("age"));
+    }
+    // Test retrieving an existing symbol
+    #[test]
+    fn test_retrieve_existing_symbol() {
+        let mut table = SymbolTable::new();
+
+        table.add("age".to_string(), create_symbol(20));
+
+        let stored = table.retrieve("age");
+
+        assert!(stored.is_some());
+
+        assert!(matches!(
+                stored.unwrap().value.as_ref(),
+                Some(Value::Int(20))
+        ));
+    }
+    //retrieving symbol information -non existing
+    #[test]
+    fn test_retrieve_nonexistent_symbol() {
+        let table = SymbolTable::new();
+
+        assert!(table.retrieve("age").is_none());
     }
 }
