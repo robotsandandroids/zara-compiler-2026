@@ -1,18 +1,18 @@
-use std::collections::HashMap;
 use super::symbol::SymbolInfo;
+use std::collections::HashMap;
 
 pub struct SymbolTable {
     symbols: HashMap<String, SymbolInfo>,
 }
-impl SymbolTable{
+impl SymbolTable {
     //useful for creating new instances of Symbol table
-    pub fn new() -> Self{
+    pub fn new() -> Self {
         Self {
             symbols: HashMap::new(),
         }
     }
     ///adding new symbols in the Symbol table -rejecting duplicates for now
-    pub fn add(&mut self, name: String, info:SymbolInfo) ->bool {
+    pub fn add(&mut self, name: String, info: SymbolInfo) -> bool {
         if self.symbols.contains_key(&name) {
             return false;
         }
@@ -21,7 +21,7 @@ impl SymbolTable{
     }
 
     ///update an existing symbol
-    pub fn update(&mut self, name: &str, info:SymbolInfo) -> bool {
+    pub fn update(&mut self, name: &str, info: SymbolInfo) -> bool {
         if let Some(existing) = self.symbols.get_mut(name) {
             *existing = info;
             return true;
@@ -30,28 +30,28 @@ impl SymbolTable{
     }
 
     ///search for the symbol
-    pub fn search(&self, name:&str) -> bool{
+    pub fn search(&self, name: &str) -> bool {
         self.symbols.contains_key(name)
     }
 
     ///retrieve information about the symbol
-    pub fn retrieve(&self, name:&str) -> Option<&SymbolInfo> {
+    pub fn retrieve(&self, name: &str) -> Option<&SymbolInfo> {
         self.symbols.get(name)
     }
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
-    use utils::Location;
-    use crate::frontend::parser::ast::Type; 
+    use crate::frontend::parser::ast::Type;
     use crate::frontend::sem_analysis::symbol::Value;
+    use utils::Location;
 
     fn create_symbol(value: i64) -> SymbolInfo {
-        SymbolInfo{
+        SymbolInfo {
             data_type: Type::Int,
             value: Some(Value::Int(value)),
-            position: Location {row: 1, col:6},
+            position: Location { row: 1, col: 6 },
         }
     }
     //adding a new symbol
@@ -74,10 +74,7 @@ mod tests{
 
         let stored = table.retrieve("age").unwrap();
 
-        assert!(matches!(
-                stored.value.as_ref(),
-                Some(Value::Int(20))
-        ));
+        assert!(matches!(stored.value.as_ref(), Some(Value::Int(20))));
     }
 
     // Test updating an existing symbol
@@ -91,10 +88,7 @@ mod tests{
 
         let stored = table.retrieve("age").unwrap();
 
-        assert!(matches!(
-                stored.value.as_ref(),
-                Some(Value::Int(25))
-        ));
+        assert!(matches!(stored.value.as_ref(), Some(Value::Int(25))));
     }
 
     // Test updating a nonexistent symbol
@@ -134,8 +128,8 @@ mod tests{
         assert!(stored.is_some());
 
         assert!(matches!(
-                stored.unwrap().value.as_ref(),
-                Some(Value::Int(20))
+            stored.unwrap().value.as_ref(),
+            Some(Value::Int(20))
         ));
     }
     //retrieving symbol information -non existing
