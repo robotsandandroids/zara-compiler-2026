@@ -2,6 +2,13 @@
 
 A Rust project implementing a Zara language compiler.
 
+#Group Members
+- Collins Chacha - C026-01-2418/2024 - Group Leader
+- Arnold Mutweri - C026-01-0748/2024
+- Joseph Ndirangu - C026-01-0807/2024
+- Mark Kiriti - C026-01-0738/2024
+- Mujabi David - C026-01-0802/2024
+
 ## Setup
 
 ### Prerequisites
