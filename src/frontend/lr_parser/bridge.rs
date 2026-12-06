@@ -1,8 +1,8 @@
 //! Adapter between the existing Zara lexer and rustlr's tokenizer interface.
 
-use crate::ast::Ast;
-use crate::lexer::Lexer;
-use crate::lexer::token::TokenKind;
+use super::ast::Ast;
+use crate::frontend::lexer::Lexer;
+use crate::frontend::lexer::token::TokenKind;
 use rustlr::lexer_interface::{TerminalToken, Tokenizer};
 
 pub struct ZaraTokenizer<'a> {

@@ -9,5 +9,6 @@ edition = "2024"
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
 miette = { version = "7.6.0", features = ["fancy"] }
+rustlr = "0.6.7"
 thiserror = "2.0.21"
 utils = { path = "crates/utils" }

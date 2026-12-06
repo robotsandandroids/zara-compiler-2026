@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 extern crate rustlr;
-use crate::ast::*;
+use super::ast::*;
 use rustlr::{Stateaction, TerminalToken, Tokenizer, ZCParser, ZCRProduction, decode_action};
 
 static SYMBOLS: [&'static str; 80] = [

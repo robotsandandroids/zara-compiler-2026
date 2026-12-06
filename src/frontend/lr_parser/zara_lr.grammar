@@ -1,6 +1,6 @@
 grammarname zara_lr
 
-!use crate::ast::*;
+!use super::ast::*;
 
 valuetype Ast
 

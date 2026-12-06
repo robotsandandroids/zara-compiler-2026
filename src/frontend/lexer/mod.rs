@@ -119,6 +119,7 @@ impl<'a> Lexer<'a> {
         NamedSource::new(self.name, self.src.to_string())
     }
 
+    #[allow(dead_code)]
     pub(crate) fn source(&self) -> &str {
         self.src
     }
