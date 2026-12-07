@@ -21,6 +21,9 @@ struct Args {
     /// Parse a file and print its syntax tree
     #[arg(short, long)]
     parse: bool,
+    /// Parse with the bottom-up shift-reduce demo parser and print the trace
+    #[arg(long)]
+    bottom_up: bool,
     /// Print the zen of zara then exit
     #[arg(short, long)]
     zen: bool,
@@ -75,6 +78,40 @@ fn main() -> ExitCode {
                 Ok(program) => println!("{program:#?}"),
                 Err(err) => {
                     eprintln!("{:?}", Report::new(err));
+                    return ExitCode::from(1);
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+    if args.bottom_up {
+        for file_path in args.files {
+            let (name, source) = match read_source(&file_path) {
+                Ok(source) => source,
+                Err(code) => return code,
+            };
+            match frontend::bottom_up::parse_program(&name, &source) {
+                Ok(out) => {
+                    for (i, step) in out.trace.iter().enumerate() {
+                        println!(
+                            "{:>3}. {:<50} | lookahead={:<12} | stack={}",
+                            i + 1,
+                            step.action,
+                            step.lookahead,
+                            step.stack
+                        );
+                    }
+                    if !out.conflicts.is_empty() {
+                        println!("=== Conflicts (resolved) ===");
+                        for c in &out.conflicts {
+                            println!("- {c}");
+                        }
+                    }
+                    println!("=== AST ===");
+                    println!("{:#?}", out.ast);
+                }
+                Err(err) => {
+                    eprintln!("bottom-up parse error: {err}");
                     return ExitCode::from(1);
                 }
             }

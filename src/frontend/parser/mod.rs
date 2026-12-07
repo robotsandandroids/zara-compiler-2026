@@ -410,10 +410,20 @@ impl<'a> Parser<'a> {
         ))
     }
 
+    fn parse_while_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let token = self.next_token().ok_or_else(|| self.unexpected_eof())?;
+        self.expect(TokenKind::LParen)?;
+        let condition = self.parse_expr()?;
+        self.expect(TokenKind::RParen)?;
+        let body = Box::new(self.parse_statement()?);
+        Ok(Node::new(StmtKind::While { condition, body }, token.pos))
+    }
+
     fn parse_statement(&mut self) -> Result<StmtNode, ParseError> {
         match self.peek_kind() {
             Some(TokenKind::LBrace) => self.parse_block_stmt(),
             Some(TokenKind::If) => self.parse_if_stmt(),
+            Some(TokenKind::While) => self.parse_while_stmt(),
             Some(TokenKind::Return) => {
                 let token = self.next_token().expect("return token was peeked");
                 self.parse_return_stmt(token)

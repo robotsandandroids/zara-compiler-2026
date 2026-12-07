@@ -1,9 +1,11 @@
 use super::symbol::SymbolInfo;
 use std::collections::HashMap;
 
+#[allow(dead_code)]
 pub struct SymbolTable {
     symbols: HashMap<String, SymbolInfo>,
 }
+#[allow(dead_code)]
 impl SymbolTable {
     //useful for creating new instances of Symbol table
     pub fn new() -> Self {
