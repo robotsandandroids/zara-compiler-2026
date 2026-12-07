@@ -1,5 +1,4 @@
 use utils::Location;
-//TODO: file info
 
 #[derive(Debug, PartialEq)]
 pub struct Node<K> {
@@ -13,8 +12,61 @@ impl<K> Node<K> {
     }
 }
 
+pub type Program = Vec<DeclNode>;
+pub type DeclNode = Node<DeclKind>;
+pub type FunctionNode = Node<FunctionDecl>;
 pub type StmtNode = Node<StmtKind>;
 pub type ExprNode = Node<ExprKind>;
+
+#[derive(Debug, PartialEq)]
+pub enum DeclKind {
+    Function(FunctionDecl),
+    Archetype(ArchetypeDecl),
+    Class(ClassDecl),
+    Impl(ImplDecl),
+    TypeAlias { name: String, ty: Type },
+}
+
+#[derive(Debug, PartialEq)]
+pub struct FunctionDecl {
+    pub name: String,
+    pub return_type: Type,
+    pub params: Vec<Param>,
+    /// `None` means this is a prototype ending in `;`.
+    pub body: Option<StmtNode>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Param {
+    pub ty: Type,
+    pub name: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ArchetypeDecl {
+    pub name: String,
+    pub methods: Vec<FunctionNode>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ClassDecl {
+    pub name: String,
+    pub extends: Option<String>,
+    pub fields: Vec<FieldDecl>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct FieldDecl {
+    pub ty: Type,
+    pub name: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ImplDecl {
+    pub target: String,
+    pub archetype: Option<String>,
+    pub methods: Vec<FunctionNode>,
+}
 
 #[derive(Debug, PartialEq)]
 pub enum StmtKind {
@@ -29,6 +81,12 @@ pub enum StmtKind {
         ty: Type,
     },
     Expr(ExprNode),
+    Block(Vec<StmtNode>),
+    If {
+        condition: ExprNode,
+        then_branch: Box<StmtNode>,
+        else_branch: Option<Box<StmtNode>>,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -37,6 +95,24 @@ pub enum ExprKind {
     FloatLit(f64),
     StringLit(String),
     Variable(String),
+    Call {
+        callee: Box<ExprNode>,
+        args: Vec<ExprNode>,
+    },
+    Field {
+        object: Box<ExprNode>,
+        name: String,
+    },
+    SelfRef,
+    New {
+        class: String,
+        args: Vec<ExprNode>,
+    },
+    DynamicCast(Box<ExprNode>),
+    Assign {
+        target: Box<ExprNode>,
+        value: Box<ExprNode>,
+    },
     Binary {
         op: BinaryOp,
         left: Box<ExprNode>,

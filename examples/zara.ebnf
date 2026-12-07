@@ -19,6 +19,7 @@ archetype = "archetype" identifier "{" function { function } "}" ;
 class = "class" identifier [ "extends" identifier ] "{" { variable_declaration } "}" ;
 
 # impl blocks add functions to a class, optionally for an archetype
+# `impl Dog` targets Dog; `impl Animal for Dog` implements Animal on Dog.
 impl = "impl" identifier [ "for" identifier ] "{" function { function } "}" ;
 
 # Type aliases give an existing type a new name
@@ -38,8 +39,9 @@ if_statement = "if" "(" expression ")" statement [ "else" statement ] ;
 
 variable_declaration = type identifier [ "=" expression ] ";" ;
 
-# Expressions: literals, calls, field access, arithmetic, new, dynamic_cast
-expression = add_expression ;
+# Expressions: literals, calls, field access, arithmetic, assignment, new, dynamic_cast
+expression = assignment ;
+assignment = add_expression [ "=" assignment ] ;
 add_expression = postfix_expression { ( "+" | "-" ) postfix_expression } ;
 postfix_expression = primary { "." identifier | "(" [ argument_list ] ")" } ;
 primary = identifier | integer | string | "self"
