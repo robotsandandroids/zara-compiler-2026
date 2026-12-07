@@ -92,6 +92,7 @@ impl<'a> Lexer<'a> {
         let token = match ident.as_str() {
             "archetype" => self.make_token(TokenKind::Archetype),
             "class" => self.make_token(TokenKind::Class),
+            "do" => self.make_token(TokenKind::Do),
             "extends" => self.make_token(TokenKind::Extends),
             "fn" => self.make_token(TokenKind::Fn),
             "for" => self.make_token(TokenKind::For),
@@ -474,6 +475,13 @@ mod tests {
         let mut lexer = Lexer::new("test", "self dynamic_cast");
         assert_eq!(tok(SelfKw, 1, 1, 0), lexer.next_token());
         assert_eq!(tok(DynamicCast, 1, 6, 5), lexer.next_token());
+    }
+
+    #[test]
+    fn loop_keyword() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "do");
+        assert_eq!(tok(Do, 1, 1, 0), lexer.next_token());
     }
 
     #[test]
