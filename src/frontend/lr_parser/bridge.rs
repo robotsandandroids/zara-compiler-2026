@@ -34,14 +34,11 @@ impl<'a> Tokenizer<'a, Ast> for ZaraTokenizer<'a> {
             TokenKind::Float(s) => ("FLOAT_LIT", Ast::Float(s.parse().unwrap_or(0.0))),
             TokenKind::String(s) => ("STRING_LIT", Ast::Str(s)),
 
-            // These are still emitted as identifiers by the existing lexer.
-            TokenKind::Ident(s) => match s.as_str() {
-                "do" => ("DO", Ast::Empty),
-                _ => ("IDENT", Ast::Ident(s)),
-            },
+            TokenKind::Ident(s) => ("IDENT", Ast::Ident(s)),
 
             TokenKind::If => ("IF", Ast::Empty),
             TokenKind::Else => ("ELSE", Ast::Empty),
+            TokenKind::Do => ("DO", Ast::Empty),
             TokenKind::SelfKw => ("IDENT", Ast::Ident("self".into())),
             TokenKind::DynamicCast => ("IDENT", Ast::Ident("dynamic_cast".into())),
 
