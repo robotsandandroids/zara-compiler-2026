@@ -36,11 +36,14 @@ impl<'a> Tokenizer<'a, Ast> for ZaraTokenizer<'a> {
 
             // These are still emitted as identifiers by the existing lexer.
             TokenKind::Ident(s) => match s.as_str() {
-                "if" => ("IF", Ast::Empty),
-                "else" => ("ELSE", Ast::Empty),
                 "do" => ("DO", Ast::Empty),
                 _ => ("IDENT", Ast::Ident(s)),
             },
+
+            TokenKind::If => ("IF", Ast::Empty),
+            TokenKind::Else => ("ELSE", Ast::Empty),
+            TokenKind::SelfKw => ("IDENT", Ast::Ident("self".into())),
+            TokenKind::DynamicCast => ("IDENT", Ast::Ident("dynamic_cast".into())),
 
             TokenKind::SemiColon => ("SEMI", Ast::Empty),
             TokenKind::LBrack => ("LBRACK", Ast::Empty),
