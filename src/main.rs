@@ -2,7 +2,7 @@ mod frontend;
 
 use crate::frontend::lexer::Lexer;
 use crate::frontend::lr_parser;
-use crate::frontend::parser::parse_program;
+use crate::frontend::parser;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
 use miette::Report;
 use std::fs;
@@ -72,14 +72,13 @@ fn read_source(file_path: &Path) -> Result<(String, String), ExitCode> {
 }
 
 fn parse_with(parser: ParserKind, name: &str, source: &str) -> Result<String, String> {
-    match parser {
-        ParserKind::RecursiveDescent => parse_program(name, source)
-            .map(|program| format!("{program:#?}"))
-            .map_err(|err| format!("{:?}", Report::new(err))),
-        ParserKind::Lr => lr_parser::parse(name, source)
-            .map(|ast| format!("{ast:#?}"))
-            .map_err(|err| err.to_string()),
+    let program = match parser {
+        ParserKind::RecursiveDescent => parser::parse(name, source).map_err(Report::new),
+        ParserKind::Lr => lr_parser::parse(name, source).map_err(Report::new),
     }
+    .map_err(|err| format!("{err:?}"))?;
+
+    Ok(format!("{program:#?}"))
 }
 
 fn main() -> ExitCode {

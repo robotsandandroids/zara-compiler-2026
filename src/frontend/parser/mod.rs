@@ -76,7 +76,12 @@ pub enum ParseError {
 }
 
 /// Parse a complete Zara source file into top-level declarations.
-pub fn parse_program(source_name: &str, source: &str) -> Result<Program, ParseError> {
+///
+/// This is the recursive-descent counterpart to
+/// [`crate::frontend::lr_parser::parse`]. Both entry points accept a source
+/// name and source text and return the same [`Program`], so callers can switch
+/// between them without other changes.
+pub fn parse(source_name: &str, source: &str) -> Result<Program, ParseError> {
     Parser::new(Lexer::new(source_name, source)).parse_program_inner()
 }
 
@@ -1139,7 +1144,7 @@ mod tests {
 
     #[test]
     fn parse_function_with_block_body() {
-        let program = parse_program("test", "fn void main() { return 1; }").unwrap();
+        let program = parse("test", "fn void main() { return 1; }").unwrap();
         assert_eq!(program.len(), 1);
 
         let DeclKind::Function(function) = &program[0].kind else {
@@ -1159,7 +1164,7 @@ mod tests {
 
     #[test]
     fn parse_function_with_parameters_and_single_statement_body() {
-        let program = parse_program("test", "fn int add(int a, int b) return a + b;").unwrap();
+        let program = parse("test", "fn int add(int a, int b) return a + b;").unwrap();
 
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
@@ -1190,7 +1195,7 @@ mod tests {
 
     #[test]
     fn parse_call_expression() {
-        let program = parse_program("test", "fn void main() { writeln(\"hi\"); }").unwrap();
+        let program = parse("test", "fn void main() { writeln(\"hi\"); }").unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1224,7 +1229,7 @@ mod tests {
                 else writeln("other");
             }
         "#;
-        let program = parse_program("test", source).unwrap();
+        let program = parse("test", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1248,7 +1253,7 @@ mod tests {
 
     #[test]
     fn parse_assignment_expression() {
-        let program = parse_program("test", "fn void main() { x = 1 + 2; }").unwrap();
+        let program = parse("test", "fn void main() { x = 1 + 2; }").unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1278,7 +1283,7 @@ mod tests {
 
     #[test]
     fn parse_class_with_fields() {
-        let program = parse_program("test", "class Dog { string name; int age; }").unwrap();
+        let program = parse("test", "class Dog { string name; int age; }").unwrap();
         assert_eq!(program.len(), 1);
 
         let DeclKind::Class(class) = &program[0].kind else {
@@ -1295,7 +1300,7 @@ mod tests {
 
     #[test]
     fn parse_class_extends() {
-        let program = parse_program("test", "class Chiwawa extends Dog {}").unwrap();
+        let program = parse("test", "class Chiwawa extends Dog {}").unwrap();
         assert_eq!(program.len(), 1);
 
         let DeclKind::Class(class) = &program[0].kind else {
@@ -1308,7 +1313,7 @@ mod tests {
 
     #[test]
     fn parse_archetype() {
-        let program = parse_program(
+        let program = parse(
             "test",
             "archetype Animal { fn void breathe(); fn void move(); }",
         )
@@ -1328,7 +1333,7 @@ mod tests {
 
     #[test]
     fn parse_impl() {
-        let program = parse_program("test", "impl Dog { fn void bark() {} }").unwrap();
+        let program = parse("test", "impl Dog { fn void bark() {} }").unwrap();
         assert_eq!(program.len(), 1);
 
         let DeclKind::Impl(implementation) = &program[0].kind else {
@@ -1342,7 +1347,7 @@ mod tests {
 
     #[test]
     fn parse_impl_for_archetype() {
-        let program = parse_program("test", "impl Animal for Dog { fn void move() {} }").unwrap();
+        let program = parse("test", "impl Animal for Dog { fn void move() {} }").unwrap();
         assert_eq!(program.len(), 1);
 
         let DeclKind::Impl(implementation) = &program[0].kind else {
@@ -1356,7 +1361,7 @@ mod tests {
 
     #[test]
     fn parse_new_expression() {
-        let program = parse_program(
+        let program = parse(
             "test",
             "fn void main() { Animal *animal = new Dog(\"Samo\"); }",
         )
@@ -1388,7 +1393,7 @@ mod tests {
 
     #[test]
     fn parse_self_expression() {
-        let program = parse_program("test", "fn void main() { self.name; }").unwrap();
+        let program = parse("test", "fn void main() { self.name; }").unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1413,7 +1418,7 @@ mod tests {
 
     #[test]
     fn parse_dynamic_cast_expression() {
-        let program = parse_program(
+        let program = parse(
             "test",
             "fn void main() { Dog *dog = dynamic_cast(animal); }",
         )
@@ -1454,7 +1459,7 @@ mod tests {
                 do i = i + 1; while (i < 10);
             }
         "#;
-        let program = parse_program("test", source).unwrap();
+        let program = parse("test", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1512,7 +1517,7 @@ mod tests {
     do writeln("done"); while (i < 0);
 }
 "#;
-        let program = parse_program("loops.zara", source).unwrap();
+        let program = parse("loops.zara", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1536,7 +1541,7 @@ mod tests {
                 numbers[0] = numbers[1];
             }
         "#;
-        let program = parse_program("test", source).unwrap();
+        let program = parse("test", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
@@ -1589,7 +1594,7 @@ mod tests {
 
     #[test]
     fn parse_empty_and_nested_array_literals() {
-        let program = parse_program(
+        let program = parse(
             "test",
             "fn void main() { int[][] matrix = [[], [1, 2]]; matrix[0][1] = 3; }",
         )
@@ -1637,7 +1642,7 @@ mod tests {
 
     #[test]
     fn parse_index_binds_tighter_than_arithmetic() {
-        let program = parse_program(
+        let program = parse(
             "test",
             "fn void main() { int total = numbers[0] + numbers[1]; }",
         )
@@ -1668,7 +1673,7 @@ mod tests {
 
     #[test]
     fn rejects_oversized_array_size() {
-        let err = parse_program(
+        let err = parse(
             "test",
             "fn void main() { int[99999999999999999999999999] xs; }",
         )
@@ -1692,7 +1697,7 @@ mod tests {
     writeln("{}", fixed[3]);
 }
 "#;
-        let program = parse_program("arrays.zara", source).unwrap();
+        let program = parse("arrays.zara", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
         };
