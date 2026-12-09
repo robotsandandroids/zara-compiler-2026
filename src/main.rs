@@ -1,29 +1,52 @@
 mod frontend;
 
 use crate::frontend::lexer::Lexer;
+use crate::frontend::lr_parser;
 use crate::frontend::parser::parse_program;
-use clap::{CommandFactory, Parser, error::ErrorKind};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use miette::Report;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+/// Parser implementation used by `parse`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ParserKind {
+    /// Hand-written recursive descent parser
+    #[value(name = "rd", alias = "recursive-descent")]
+    RecursiveDescent,
+    /// Generated LALR(1) parser
+    #[value(name = "lr", alias = "lalr")]
+    Lr,
+}
+
 /// Zara Compiler
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
+    #[command(subcommand)]
+    command: Option<Command>,
     /// Files to compile that end with .zara
-    #[arg(required_unless_present = "zen")]
     files: Vec<PathBuf>,
     /// Lexically analyze a file
     #[arg(short, long)]
     lex: bool,
-    /// Parse a file and print its syntax tree
-    #[arg(short, long)]
-    parse: bool,
     /// Print the zen of zara then exit
     #[arg(short, long)]
     zen: bool,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Parse a file and print its syntax tree
+    Parse {
+        /// Parser implementation to use
+        #[arg(value_enum)]
+        parser: ParserKind,
+        /// Files to parse that end with .zara
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
 }
 
 fn read_source(file_path: &Path) -> Result<(String, String), ExitCode> {
@@ -47,38 +70,41 @@ fn read_source(file_path: &Path) -> Result<(String, String), ExitCode> {
     Ok((file_path.display().to_string(), source))
 }
 
-fn main() -> ExitCode {
-    let args = match Args::try_parse() {
-        Ok(args) => args,
-        Err(e) => match e.kind() {
-            ErrorKind::MissingRequiredArgument => {
-                eprintln!("ERROR: no input files given\n");
-                eprintln!("{}", Args::command().render_help());
-                std::process::exit(2);
-            }
-            _ => e.exit(),
-        },
-    };
-    if args.zen {
-        println!("Zen Of Zara");
-        println!("- If dogma doesn't guide us, what will?");
-        println!("- S2l0dWt1IFN1Y2tz");
-        return ExitCode::SUCCESS;
+fn parse_with(parser: ParserKind, name: &str, source: &str) -> Result<String, String> {
+    match parser {
+        ParserKind::RecursiveDescent => parse_program(name, source)
+            .map(|program| format!("{program:#?}"))
+            .map_err(|err| format!("{:?}", Report::new(err))),
+        ParserKind::Lr => lr_parser::parse(name, source)
+            .map(|ast| format!("{ast:#?}"))
+            .map_err(|err| err.to_string()),
     }
-    if args.parse {
-        for file_path in args.files {
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+
+    if let Some(Command::Parse { parser, files }) = args.command {
+        for file_path in files {
             let (name, source) = match read_source(&file_path) {
                 Ok(source) => source,
                 Err(code) => return code,
             };
-            match parse_program(&name, &source) {
-                Ok(program) => println!("{program:#?}"),
+            match parse_with(parser, &name, &source) {
+                Ok(ast) => println!("{ast}"),
                 Err(err) => {
-                    eprintln!("{:?}", Report::new(err));
+                    eprintln!("{err}");
                     return ExitCode::from(1);
                 }
             }
         }
+        return ExitCode::SUCCESS;
+    }
+
+    if args.zen {
+        println!("Zen Of Zara");
+        println!("- If dogma doesn't guide us, what will?");
+        println!("- S2l0dWt1IFN1Y2tz");
         return ExitCode::SUCCESS;
     }
     if args.lex {
@@ -98,5 +124,69 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+
+    if args.files.is_empty() {
+        eprintln!("ERROR: no input files given\n");
+        eprintln!("{}", Args::command().render_help());
+        std::process::exit(2);
+    }
+
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_args(extra: &[&str]) -> Args {
+        let mut argv = vec!["zara", "parse"];
+        argv.extend_from_slice(extra);
+        Args::try_parse_from(argv).unwrap()
+    }
+
+    fn parser_for(parser: &str) -> ParserKind {
+        match parse_args(&[parser, "test.zara"]).command {
+            Some(Command::Parse { parser, .. }) => parser,
+            _ => panic!("expected a parse subcommand"),
+        }
+    }
+
+    #[test]
+    fn parse_subcommand_requires_a_parser() {
+        assert!(Args::try_parse_from(["zara", "parse", "test.zara"]).is_err());
+    }
+
+    #[test]
+    fn selects_recursive_descent_parser() {
+        assert_eq!(parser_for("rd"), ParserKind::RecursiveDescent);
+        assert_eq!(
+            parser_for("recursive-descent"),
+            ParserKind::RecursiveDescent
+        );
+    }
+
+    #[test]
+    fn selects_lr_parser() {
+        assert_eq!(parser_for("lr"), ParserKind::Lr);
+        assert_eq!(parser_for("lalr"), ParserKind::Lr);
+    }
+
+    #[test]
+    fn rejects_unknown_parser() {
+        assert!(Args::try_parse_from(["zara", "parse", "yacc", "test.zara"]).is_err());
+    }
+
+    #[test]
+    fn parse_subcommand_requires_files() {
+        assert!(Args::try_parse_from(["zara", "parse", "rd"]).is_err());
+    }
+
+    #[test]
+    fn both_parsers_parse_valid_source() {
+        let source = "fn void main() { int x = 1 + 2 * 3; }";
+        let rd = parse_with(ParserKind::RecursiveDescent, "test", source).unwrap();
+        let lr = parse_with(ParserKind::Lr, "test", source).unwrap();
+        assert!(rd.contains("Binary"));
+        assert!(lr.contains("Binary"));
+    }
 }

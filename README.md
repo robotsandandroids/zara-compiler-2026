@@ -20,8 +20,11 @@ cargo build
 The compiler can process `.zara` files. Example files are available in the `examples/` directory:
 
 ```bash
-cargo run -- examples/hello_world.zara
+cargo run -- parse rd examples/hello_world.zara
 ```
+
+Use `rd` for the hand-written recursive descent parser or `lr` for the
+generated LALR(1) parser.
 
 ### Language grammar
 
