@@ -3,7 +3,7 @@ mod frontend;
 use crate::frontend::lexer::Lexer;
 use crate::frontend::lr_parser;
 use crate::frontend::parser::parse_program;
-use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
 use miette::Report;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,11 +22,12 @@ enum ParserKind {
 
 /// Zara Compiler
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
+#[command(version, about, long_about = None, subcommand_negates_reqs = true)]
 struct Args {
     #[command(subcommand)]
     command: Option<Command>,
     /// Files to compile that end with .zara
+    #[arg(required_unless_present = "zen")]
     files: Vec<PathBuf>,
     /// Lexically analyze a file
     #[arg(short, long)]
@@ -82,7 +83,17 @@ fn parse_with(parser: ParserKind, name: &str, source: &str) -> Result<String, St
 }
 
 fn main() -> ExitCode {
-    let args = Args::parse();
+    let args = match Args::try_parse() {
+        Ok(args) => args,
+        Err(e) => match e.kind() {
+            ErrorKind::MissingRequiredArgument => {
+                eprintln!("ERROR: no input files given\n");
+                eprintln!("{}", Args::command().render_help());
+                std::process::exit(2);
+            }
+            _ => e.exit(),
+        },
+    };
 
     if let Some(Command::Parse { parser, files }) = args.command {
         for file_path in files {
@@ -123,12 +134,6 @@ fn main() -> ExitCode {
             }
         }
         return ExitCode::SUCCESS;
-    }
-
-    if args.files.is_empty() {
-        eprintln!("ERROR: no input files given\n");
-        eprintln!("{}", Args::command().render_help());
-        std::process::exit(2);
     }
 
     ExitCode::SUCCESS
@@ -179,6 +184,12 @@ mod tests {
     #[test]
     fn parse_subcommand_requires_files() {
         assert!(Args::try_parse_from(["zara", "parse", "rd"]).is_err());
+    }
+
+    #[test]
+    fn top_level_files_are_still_required() {
+        assert!(Args::try_parse_from(["zara"]).is_err());
+        assert!(Args::try_parse_from(["zara", "--lex"]).is_err());
     }
 
     #[test]
