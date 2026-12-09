@@ -123,6 +123,13 @@ pub enum ExprKind {
         args: Vec<ExprNode>,
     },
     DynamicCast(Box<ExprNode>),
+    /// An array index expression such as `numbers[0]`.
+    Index {
+        array: Box<ExprNode>,
+        index: Box<ExprNode>,
+    },
+    /// An array literal such as `[1, 2, 3]`.
+    ArrayLit(Vec<ExprNode>),
     Assign {
         target: Box<ExprNode>,
         value: Box<ExprNode>,
@@ -148,6 +155,8 @@ pub enum Type {
     /// A user-defined type, such as a class or archetype name.
     Named(String),
     Pointer(Box<Type>),
+    /// An array type. The size is `None` for unsized arrays such as `int[]`.
+    Array(Box<Type>, Option<usize>),
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]

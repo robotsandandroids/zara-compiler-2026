@@ -1,0 +1,13 @@
+fn void main() {
+    int[] numbers = [1, 2, 3];
+    int[4] fixed = [1, 2, 3, 4];
+    string[] names = ["ada", "grace"];
+
+    int total = numbers[0] + numbers[2];
+    numbers[0] = 10;
+
+    writeln("{}", total);
+    writeln("{}", numbers[0]);
+    writeln("{}", names[1]);
+    writeln("{}", fixed[3]);
+}
