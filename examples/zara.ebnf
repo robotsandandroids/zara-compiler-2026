@@ -8,9 +8,10 @@ function_body = ";" | block | statement ;
 parameter_list = parameter { "," parameter } ;
 parameter = type identifier ;
 
-# Types: "int", "Dog", and pointer types such as "Dog *"
-type = base_type [ "*" ] ;
-base_type = "void" | "int" | "string" | identifier ;
+# Types: "int", "Dog", pointers such as "Dog *", and arrays such as "int[]"
+type = base_type { type_suffix } ;
+type_suffix = "*" | "[" [ integer ] "]" ;
+base_type = "void" | "int" | "float" | "string" | identifier ;
 
 # Archetypes declare function prototypes
 archetype = "archetype" identifier "{" function { function } "}" ;
@@ -50,16 +51,21 @@ for_var_decl = type identifier [ "=" expression ] ;
 
 variable_declaration = type identifier [ "=" expression ] ";" ;
 
-# Expressions: literals, calls, field access, arithmetic, assignment, new, dynamic_cast
+# Expressions: literals, calls, field access, indexing, array literals,
+# arithmetic, assignment, new, dynamic_cast
 expression = assignment ;
 assignment = add_expression [ "=" assignment ] ;
 add_expression = postfix_expression { ( "+" | "-" ) postfix_expression } ;
-postfix_expression = primary { "." identifier | "(" [ argument_list ] ")" } ;
+postfix_expression = primary { "." identifier
+                             | "(" [ argument_list ] ")"
+                             | "[" expression "]" } ;
 primary = identifier | integer | string | "self"
+        | array_literal
         | "new" identifier "(" [ argument_list ] ")"
         | "dynamic_cast" "(" expression ")"
         | "(" expression ")" ;
 argument_list = expression { "," expression } ;
+array_literal = "[" [ argument_list ] "]" ;
 
 # Lexical tokens 
 identifier = letter { letter | digit | "_" } ;
