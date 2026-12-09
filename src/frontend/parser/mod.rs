@@ -1678,7 +1678,20 @@ mod tests {
 
     #[test]
     fn parse_arrays_example() {
-        let source = include_str!("../../../examples/arrays.zara");
+        let source = r#"fn void main() {
+    int[] numbers = [1, 2, 3];
+    int[4] fixed = [1, 2, 3, 4];
+    string[] names = ["ada", "grace"];
+
+    int total = numbers[0] + numbers[2];
+    numbers[0] = 10;
+
+    writeln("{}", total);
+    writeln("{}", numbers[0]);
+    writeln("{}", names[1]);
+    writeln("{}", fixed[3]);
+}
+"#;
         let program = parse_program("arrays.zara", source).unwrap();
         let DeclKind::Function(function) = &program[0].kind else {
             panic!("expected a function");
