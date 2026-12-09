@@ -1,6 +1,6 @@
 use utils::Location;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct Node<K> {
     pub kind: K,
     pub pos: Location,
@@ -18,7 +18,7 @@ pub type FunctionNode = Node<FunctionDecl>;
 pub type StmtNode = Node<StmtKind>;
 pub type ExprNode = Node<ExprKind>;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub enum DeclKind {
     Function(FunctionDecl),
     Archetype(ArchetypeDecl),
@@ -27,7 +27,7 @@ pub enum DeclKind {
     TypeAlias { name: String, ty: Type },
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct FunctionDecl {
     pub name: String,
     pub return_type: Type,
@@ -36,39 +36,39 @@ pub struct FunctionDecl {
     pub body: Option<StmtNode>,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct Param {
     pub ty: Type,
     pub name: String,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct ArchetypeDecl {
     pub name: String,
     pub methods: Vec<FunctionNode>,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct ClassDecl {
     pub name: String,
     pub extends: Option<String>,
     pub fields: Vec<FieldDecl>,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct FieldDecl {
     pub ty: Type,
     pub name: String,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub struct ImplDecl {
     pub target: String,
     pub archetype: Option<String>,
     pub methods: Vec<FunctionNode>,
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub enum StmtKind {
     Return(ExprNode),
     VarDecl {
@@ -93,7 +93,7 @@ pub enum StmtKind {
     },
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 pub enum ExprKind {
     IntLit(i64),
     FloatLit(f64),

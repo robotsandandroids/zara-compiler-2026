@@ -9,17 +9,17 @@ use std::collections::VecDeque;
 use thiserror::Error;
 use utils::Location;
 
-/// A bottom-up (shift-reduce / LR-style) parser for Zara.
+/// A bottom-up shift-reduce / LR-style parser(hihihi ^.^ ).
 ///
-/// It uses the existing Zara lexer, then parses with a shift-reduce engine:
-/// - Expressions are parsed with an operator-precedence shift-reduce loop
-///   (the same mechanism used by LR parser generators to resolve expr conflicts).
-/// - Statements/declarations are parsed by shift-reduce style productions
-///   (recognize a right-hand side on the input/stack boundary, then reduce).
+/// It uses the existing Zara lexer, then it parses with a shift-reduce engine:
+/// 1. Expressions are parsed with an operator-precedence shift-reduce loop
+///    (same mechanism used by LR parser generators to resolve expr conflicts).
+/// 2. Statements/declarations are parsed by shift-reduce style productions
+///    (recognize a right-hand side on the input/stack boundary, then reduce).
 ///
-/// Supported (matching repo): arithmetic/comparison expressions, assignments,
 /// conditionals (`if`/`else`), loops (`while`), functions, classes, archetypes,
 /// impl blocks, type aliases, calls/fields/new/dynamic_cast/self.
+
 #[derive(Error, Debug, Diagnostic)]
 pub enum ParseError {
     #[error("unexpected token")]
@@ -65,14 +65,14 @@ pub enum ParseError {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Step {
     pub action: String,
     pub stack: String,
     pub lookahead: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ParseOutput {
     pub ast: Program,
     pub trace: Vec<Step>,
@@ -228,7 +228,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // -------------------- program / declarations --------------------
+    //  program or declarations
 
     fn parse_program_inner(&mut self) -> Result<Program, ParseError> {
         let mut decls = Vec::new();
@@ -463,7 +463,7 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    // -------------------- types --------------------
+    // types
 
     fn parse_type(&mut self) -> Result<Type, ParseError> {
         let token = self.next_token().ok_or_else(|| self.unexpected_eof())?;
@@ -512,7 +512,7 @@ impl<'a> Parser<'a> {
             )
     }
 
-    // -------------------- statements --------------------
+    // statements
 
     fn parse_block(&mut self) -> Result<StmtNode, ParseError> {
         let lbrace = self.expect(TokenKind::LBrace)?;
@@ -631,7 +631,7 @@ impl<'a> Parser<'a> {
         Ok(Node::new(StmtKind::While { condition, body }, tok.pos))
     }
 
-    // -------------------- expressions (shift-reduce) --------------------
+    // expressions (shift-reduce)
 
     fn parse_expression(&mut self) -> Result<ExprNode, ParseError> {
         let mut values: Vec<ExprNode> = Vec::new();
