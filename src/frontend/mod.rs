@@ -2,3 +2,51 @@ pub mod lexer;
 pub mod lr_parser;
 pub mod parser;
 pub mod sem_analysis;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Render a program without source locations, which the LALR parser does
+    /// not track, so trees from both parsers can be compared directly.
+    fn without_locations(program: &parser::ast::Program) -> String {
+        format!("{program:#?}")
+            .lines()
+            .filter(|line| {
+                let line = line.trim();
+                !line.starts_with("row:") && !line.starts_with("col:")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn parsers_share_the_same_ast() {
+        let source = r#"
+alias Age = int;
+fn int add(int a, int b) { return a + b; }
+fn void main() {
+    Age x = 20;
+    if (x > 0) { x = x - 1; } else { x = 0; }
+    while (x < 10) x = x + 1;
+    do { x = x - 1; } while (x > 0);
+    for (int i = 0; i < 3; i = i + 1) { writeln(i); }
+    writeln(add(x, 1));
+}
+"#;
+        let rd = parser::parse("test", source).unwrap();
+        let lr = lr_parser::parse("test", source).unwrap();
+
+        assert_eq!(without_locations(&rd), without_locations(&lr));
+    }
+
+    #[test]
+    fn parsers_share_the_same_entry_point_shape() {
+        // Both parsers accept a source name and text and return a `Program`.
+        let source = "fn void main() { return 0; }";
+        let rd: parser::ast::Program = parser::parse("test", source).unwrap();
+        let lr: parser::ast::Program = lr_parser::parse("test", source).unwrap();
+
+        assert_eq!(rd.len(), lr.len());
+    }
+}
