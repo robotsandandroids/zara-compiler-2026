@@ -1,5 +1,7 @@
+use crate::frontend::sem_analysis::symbol::Symbol;
 use super::symbol::SymbolInfo;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 pub struct SymbolTable {
     symbols: HashMap<String, SymbolInfo>,
@@ -11,15 +13,17 @@ impl SymbolTable {
             symbols: HashMap::new(),
         }
     }
-    ///adding new symbols in the Symbol table -rejecting duplicates for now
-    pub fn add(&mut self, name: String, info: SymbolInfo) -> bool {
-        if self.symbols.contains_key(&name) {
-            return false;
-        }
-        self.symbols.insert(name, info);
-        true
-    }
 
+    //add -> insert symbols in a symbol table
+    pub fn add(&mut self, name: String, info: SymbolInfo) -> bool {
+        match self.symbols.entry(name) {
+            Entry::Vacant(entry) => {
+                entry.insert(info);
+                true
+            }
+            Entry::Occupied(_) => false
+        }
+    }
     ///update an existing symbol
     pub fn update(&mut self, name: &str, info: SymbolInfo) -> bool {
         if let Some(existing) = self.symbols.get_mut(name) {
@@ -49,6 +53,7 @@ mod tests {
 
     fn create_symbol(value: i64) -> SymbolInfo {
         SymbolInfo {
+            kind: Symbol::Variable, 
             data_type: Type::Int,
             value: Some(Value::Int(value)),
             position: Location { row: 1, col: 6 },
