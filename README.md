@@ -43,7 +43,7 @@ Please see [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 | Name | Registration Number | Role |
 | --- | --- | --- |
 | Collins Chacha | C026-01-2418/2024 | Group Leader |
-| Arnold Mutweri | C026-01-0748/2024 | Contributor |
+| Arnold Mutwiri | C026-01-0748/2024 | Contributor |
 | Joseph Ndirangu | C026-01-0807/2024 | Contributor |
 | Mark Kiriti | C026-01-0738/2024 | Contributor |
 | Mujabi David | C026-01-0802/2024 | Contributor |
