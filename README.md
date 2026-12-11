@@ -38,6 +38,16 @@ cargo test
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
+## Contributors
+
+| Name | Registration Number | Role |
+| --- | --- | --- |
+| Collins Chacha | C026-01-2418/2024 | Group Leader |
+| Arnold Mutwiri | C026-01-0748/2024 | Contributor |
+| Joseph Ndirangu | C026-01-0807/2024 | Contributor |
+| Mark Kiriti | C026-01-0738/2024 | Contributor |
+| Mujabi David | C026-01-0802/2024 | Contributor |
+
 ## License
 
 This project is licensed under the [Unlicense](LICENSE).
