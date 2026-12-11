@@ -8,6 +8,8 @@ pub enum Value {
     Int(i64),
     Float(f64),
     String(String),
+    Array(Vec<Value>),
+    Stack(Vec<Value>),
 }
 
 //associated value for the stored info

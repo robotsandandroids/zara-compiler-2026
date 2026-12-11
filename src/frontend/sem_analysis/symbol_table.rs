@@ -141,4 +141,29 @@ mod tests {
 
         assert!(table.retrieve("age").is_none());
     }
+
+    #[test]
+    fn test_array_and_stack_symbols() {
+        let mut table = SymbolTable::new();
+        let arr = SymbolInfo {
+            data_type: Type::Array(Box::new(Type::Int)),
+            value: Some(Value::Array(vec![Value::Int(1), Value::Int(2)])),
+            position: Location { row: 1, col: 1 },
+        };
+        let stk = SymbolInfo {
+            data_type: Type::Stack(Box::new(Type::Int)),
+            value: Some(Value::Stack(vec![Value::Int(10)])),
+            position: Location { row: 2, col: 1 },
+        };
+        assert!(table.add("nums".to_string(), arr));
+        assert!(table.add("s".to_string(), stk));
+        assert!(matches!(
+            table.retrieve("nums").unwrap().data_type,
+            Type::Array(_)
+        ));
+        assert!(matches!(
+            table.retrieve("s").unwrap().value,
+            Some(Value::Stack(_))
+        ));
+    }
 }

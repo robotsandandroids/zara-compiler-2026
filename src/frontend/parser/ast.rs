@@ -91,6 +91,16 @@ pub enum StmtKind {
         condition: ExprNode,
         body: Box<StmtNode>,
     },
+    DoWhile {
+        body: Box<StmtNode>,
+        condition: ExprNode,
+    },
+    For {
+        init: Option<Box<StmtNode>>,
+        condition: Option<ExprNode>,
+        increment: Option<ExprNode>,
+        body: Box<StmtNode>,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -98,6 +108,7 @@ pub enum ExprKind {
     IntLit(i64),
     FloatLit(f64),
     StringLit(String),
+    ArrayLit(Vec<ExprNode>),
     Variable(String),
     Call {
         callee: Box<ExprNode>,
@@ -106,6 +117,10 @@ pub enum ExprKind {
     Field {
         object: Box<ExprNode>,
         name: String,
+    },
+    Index {
+        object: Box<ExprNode>,
+        index: Box<ExprNode>,
     },
     SelfRef,
     New {
@@ -138,6 +153,8 @@ pub enum Type {
     /// A user-defined type, such as a class or archetype name.
     Named(String),
     Pointer(Box<Type>),
+    Array(Box<Type>),
+    Stack(Box<Type>),
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]

@@ -307,12 +307,44 @@ impl<'a> Parser<'a> {
             TokenKind::FloatT => Type::Float,
             TokenKind::StringT => Type::String,
             TokenKind::Ident(name) => Type::Named(name),
+            TokenKind::ArrayT => {
+                // `array<int>` or plain `array` (defaults to array of void/unknown is not ideal,
+                // but support typed form). Prefer `array<type>`.
+                if self.peek_kind() == Some(TokenKind::Less) {
+                    self.next_token();
+                    let inner = self.parse_type()?;
+                    self.expect(TokenKind::Greater)?;
+                    Type::Array(Box::new(inner))
+                } else {
+                    Type::Array(Box::new(Type::Void))
+                }
+            }
+            TokenKind::StackT => {
+                if self.peek_kind() == Some(TokenKind::Less) {
+                    self.next_token();
+                    let inner = self.parse_type()?;
+                    self.expect(TokenKind::Greater)?;
+                    Type::Stack(Box::new(inner))
+                } else {
+                    Type::Stack(Box::new(Type::Void))
+                }
+            }
             _ => return Err(self.unexpected_token(&token)),
         };
 
-        while self.peek_kind() == Some(TokenKind::Star) {
-            self.next_token();
-            ty = Type::Pointer(Box::new(ty));
+        loop {
+            if self.peek_kind() == Some(TokenKind::Star) {
+                self.next_token();
+                ty = Type::Pointer(Box::new(ty));
+            } else if self.peek_kind() == Some(TokenKind::LBrack)
+                && self.peek_kind_at(1) == Some(TokenKind::RBrack)
+            {
+                self.next_token(); // [
+                self.next_token(); // ]
+                ty = Type::Array(Box::new(ty));
+            } else {
+                break;
+            }
         }
 
         Ok(ty)
@@ -322,17 +354,34 @@ impl<'a> Parser<'a> {
     ///
     /// An identifier can also start an expression, so a user-defined type must
     /// be followed by another identifier (the variable name), optionally with
-    /// pointer stars in between.
+    /// pointer stars / array suffixes in between.
     fn looks_like_var_decl(&mut self) -> bool {
         match self.peek_kind() {
-            Some(TokenKind::VoidT | TokenKind::IntT | TokenKind::FloatT | TokenKind::StringT) => {
-                true
-            }
+            Some(
+                TokenKind::VoidT
+                | TokenKind::IntT
+                | TokenKind::FloatT
+                | TokenKind::StringT
+                | TokenKind::ArrayT
+                | TokenKind::StackT,
+            ) => true,
             Some(TokenKind::Ident(_)) => {
                 let mut index = 1;
-                while self.peek_kind_at(index) == Some(TokenKind::Star) {
-                    index += 1;
+                // skip pointer/array suffixes: * or []
+                loop {
+                    if self.peek_kind_at(index) == Some(TokenKind::Star) {
+                        index += 1;
+                        continue;
+                    }
+                    if self.peek_kind_at(index) == Some(TokenKind::LBrack)
+                        && self.peek_kind_at(index + 1) == Some(TokenKind::RBrack)
+                    {
+                        index += 2;
+                        continue;
+                    }
+                    break;
                 }
+                // also handle `stack<int> name` / `array<int> name` when written as ident? (no)
                 matches!(self.peek_kind_at(index), Some(TokenKind::Ident(_)))
             }
             _ => false,
@@ -419,11 +468,69 @@ impl<'a> Parser<'a> {
         Ok(Node::new(StmtKind::While { condition, body }, token.pos))
     }
 
+    fn parse_do_while_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let token = self.next_token().ok_or_else(|| self.unexpected_eof())?; // 'do'
+        let body = Box::new(self.parse_statement()?);
+        self.expect(TokenKind::While)?;
+        self.expect(TokenKind::LParen)?;
+        let condition = self.parse_expr()?;
+        self.expect(TokenKind::RParen)?;
+        self.expect(TokenKind::SemiColon)?;
+        Ok(Node::new(StmtKind::DoWhile { body, condition }, token.pos))
+    }
+
+    fn parse_for_stmt(&mut self) -> Result<StmtNode, ParseError> {
+        let token = self.next_token().ok_or_else(|| self.unexpected_eof())?; // 'for'
+        self.expect(TokenKind::LParen)?;
+
+        // init
+        let init = if self.peek_kind() == Some(TokenKind::SemiColon) {
+            self.next_token();
+            None
+        } else if self.looks_like_var_decl() {
+            Some(Box::new(self.parse_var_decl()?))
+        } else {
+            let expr = self.parse_expr()?;
+            let pos = expr.pos;
+            self.expect(TokenKind::SemiColon)?;
+            Some(Box::new(Node::new(StmtKind::Expr(expr), pos)))
+        };
+
+        // condition
+        let condition = if self.peek_kind() == Some(TokenKind::SemiColon) {
+            None
+        } else {
+            Some(self.parse_expr()?)
+        };
+        self.expect(TokenKind::SemiColon)?;
+
+        // increment
+        let increment = if self.peek_kind() == Some(TokenKind::RParen) {
+            None
+        } else {
+            Some(self.parse_expr()?)
+        };
+        self.expect(TokenKind::RParen)?;
+
+        let body = Box::new(self.parse_statement()?);
+        Ok(Node::new(
+            StmtKind::For {
+                init,
+                condition,
+                increment,
+                body,
+            },
+            token.pos,
+        ))
+    }
+
     fn parse_statement(&mut self) -> Result<StmtNode, ParseError> {
         match self.peek_kind() {
             Some(TokenKind::LBrace) => self.parse_block_stmt(),
             Some(TokenKind::If) => self.parse_if_stmt(),
             Some(TokenKind::While) => self.parse_while_stmt(),
+            Some(TokenKind::Do) => self.parse_do_while_stmt(),
+            Some(TokenKind::For) => self.parse_for_stmt(),
             Some(TokenKind::Return) => {
                 let token = self.next_token().expect("return token was peeked");
                 self.parse_return_stmt(token)
@@ -489,6 +596,19 @@ impl<'a> Parser<'a> {
                         ExprKind::Field {
                             object: Box::new(lhs),
                             name,
+                        },
+                        pos,
+                    );
+                }
+                Some(TokenKind::LBrack) => {
+                    self.next_token();
+                    let index = self.parse_expr()?;
+                    self.expect(TokenKind::RBrack)?;
+                    let pos = lhs.pos;
+                    lhs = Node::new(
+                        ExprKind::Index {
+                            object: Box::new(lhs),
+                            index: Box::new(index),
                         },
                         pos,
                     );
@@ -615,6 +735,21 @@ impl<'a> Parser<'a> {
                 let expr = self.parse_expr_bp(0)?;
                 self.expect(TokenKind::RParen)?;
                 Ok(expr)
+            }
+            TokenKind::LBrack => {
+                let mut elements = Vec::new();
+                if self.peek_kind() != Some(TokenKind::RBrack) {
+                    loop {
+                        elements.push(self.parse_expr()?);
+                        if self.peek_kind() == Some(TokenKind::Comma) {
+                            self.next_token();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                self.expect(TokenKind::RBrack)?;
+                Ok(Node::new(ExprKind::ArrayLit(elements), token.pos))
             }
             _ => Err(ParseError::UnexpectedToken {
                 src: self.lexer.named_source(),
@@ -1297,5 +1432,117 @@ mod tests {
             panic!("expected a dynamic_cast expression");
         };
         assert!(matches!(inner.kind, ExprKind::Variable(ref name) if name == "animal"));
+    }
+
+    #[test]
+    fn parse_for_loop() {
+        let program = parse_program(
+            "test",
+            "fn void main() { for (int i = 0; i < 10; i = i + 1) { writeln(i); } }",
+        )
+        .unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("fn");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("block");
+        };
+        let StmtKind::For {
+            init,
+            condition,
+            increment,
+            body,
+        } = &stmts[0].kind
+        else {
+            panic!("for");
+        };
+        assert!(matches!(
+            init.as_ref().unwrap().kind,
+            StmtKind::VarDecl { .. }
+        ));
+        assert!(matches!(
+            condition.as_ref().unwrap().kind,
+            ExprKind::Binary {
+                op: BinaryOp::Lt,
+                ..
+            }
+        ));
+        assert!(matches!(
+            increment.as_ref().unwrap().kind,
+            ExprKind::Assign { .. }
+        ));
+        assert!(matches!(body.kind, StmtKind::Block(_)));
+    }
+
+    #[test]
+    fn parse_do_while_loop() {
+        let program = parse_program(
+            "test",
+            "fn void main() { int i = 0; do { i = i + 1; } while (i < 10); }",
+        )
+        .unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("fn");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("block");
+        };
+        let StmtKind::DoWhile { body, condition } = &stmts[1].kind else {
+            panic!("do-while");
+        };
+        assert!(matches!(body.kind, StmtKind::Block(_)));
+        assert!(matches!(
+            condition.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Lt,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parse_array_and_stack_types() {
+        let program = parse_program(
+            "test",
+            "fn void main() { int[] nums = [1, 2, 3]; stack<int> s; nums[0] = 10; }",
+        )
+        .unwrap();
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("fn");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("block");
+        };
+        let StmtKind::VarDecl { ty, init, .. } = &stmts[0].kind else {
+            panic!("var");
+        };
+        assert!(matches!(ty, Type::Array(inner) if matches!(**inner, Type::Int)));
+        let Some(init) = init else {
+            panic!("init");
+        };
+        assert!(matches!(init.kind, ExprKind::ArrayLit(ref els) if els.len() == 3));
+        let StmtKind::VarDecl { ty, .. } = &stmts[1].kind else {
+            panic!("var2");
+        };
+        assert!(matches!(ty, Type::Stack(inner) if matches!(**inner, Type::Int)));
+        let StmtKind::Expr(expr) = &stmts[2].kind else {
+            panic!("expr");
+        };
+        let ExprKind::Assign { target, .. } = &expr.kind else {
+            panic!("assign");
+        };
+        assert!(matches!(target.kind, ExprKind::Index { .. }));
     }
 }

@@ -254,6 +254,8 @@ impl<'a> Parser<'a> {
                     kind,
                     TokenKind::If
                         | TokenKind::While
+                        | TokenKind::Do
+                        | TokenKind::For
                         | TokenKind::Return
                         | TokenKind::LBrace
                         | TokenKind::Ident(_)
@@ -264,6 +266,7 @@ impl<'a> Parser<'a> {
                         | TokenKind::New
                         | TokenKind::DynamicCast
                         | TokenKind::LParen
+                        | TokenKind::LBrack
                         | TokenKind::Minus
                 )
             {
@@ -473,12 +476,42 @@ impl<'a> Parser<'a> {
             TokenKind::StringT => Type::String,
             TokenKind::FloatT => Type::Float,
             TokenKind::Ident(name) => Type::Named(name.clone()),
+            TokenKind::ArrayT => {
+                if matches!(self.peek_kind(), Some(TokenKind::Less)) {
+                    self.next_token();
+                    let inner = self.parse_type()?;
+                    self.expect(TokenKind::Greater)?;
+                    Type::Array(Box::new(inner))
+                } else {
+                    Type::Array(Box::new(Type::Void))
+                }
+            }
+            TokenKind::StackT => {
+                if matches!(self.peek_kind(), Some(TokenKind::Less)) {
+                    self.next_token();
+                    let inner = self.parse_type()?;
+                    self.expect(TokenKind::Greater)?;
+                    Type::Stack(Box::new(inner))
+                } else {
+                    Type::Stack(Box::new(Type::Void))
+                }
+            }
             _ => return Err(self.unexpected_token(&token)),
         };
         let mut ty = base;
-        while matches!(self.peek_kind(), Some(TokenKind::Star)) {
-            self.next_token();
-            ty = Type::Pointer(Box::new(ty));
+        loop {
+            if matches!(self.peek_kind(), Some(TokenKind::Star)) {
+                self.next_token();
+                ty = Type::Pointer(Box::new(ty));
+            } else if matches!(self.peek_kind(), Some(TokenKind::LBrack))
+                && matches!(self.peek_kind_at(1), Some(TokenKind::RBrack))
+            {
+                self.next_token();
+                self.next_token();
+                ty = Type::Array(Box::new(ty));
+            } else {
+                break;
+            }
         }
         Ok(ty)
     }
@@ -490,6 +523,8 @@ impl<'a> Parser<'a> {
                 | TokenKind::IntT
                 | TokenKind::StringT
                 | TokenKind::FloatT
+                | TokenKind::ArrayT
+                | TokenKind::StackT
                 | TokenKind::Ident(_)
         )
     }
@@ -502,8 +537,46 @@ impl<'a> Parser<'a> {
             return false;
         }
         let mut i = 1usize;
-        while matches!(self.peek_kind_at(i), Some(TokenKind::Star)) {
-            i += 1;
+        if matches!(kind0, TokenKind::StackT | TokenKind::ArrayT)
+            && matches!(self.peek_kind_at(i), Some(TokenKind::Less))
+        {
+            let mut depth = 0usize;
+            while let Some(k) = self.peek_kind_at(i) {
+                match k {
+                    TokenKind::Less => {
+                        depth += 1;
+                        i += 1;
+                    }
+                    TokenKind::Greater => {
+                        if depth == 0 {
+                            i += 1;
+                            break;
+                        }
+                        depth -= 1;
+                        i += 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    TokenKind::Eof => break,
+                    _ => {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        loop {
+            if matches!(self.peek_kind_at(i), Some(TokenKind::Star)) {
+                i += 1;
+                continue;
+            }
+            if matches!(self.peek_kind_at(i), Some(TokenKind::LBrack))
+                && matches!(self.peek_kind_at(i + 1), Some(TokenKind::RBrack))
+            {
+                i += 2;
+                continue;
+            }
+            break;
         }
         matches!(self.peek_kind_at(i), Some(TokenKind::Ident(_)))
             && matches!(
@@ -537,6 +610,8 @@ impl<'a> Parser<'a> {
             Some(TokenKind::LBrace) => self.parse_block(),
             Some(TokenKind::If) => self.parse_if(),
             Some(TokenKind::While) => self.parse_while(),
+            Some(TokenKind::Do) => self.parse_do_while(),
+            Some(TokenKind::For) => self.parse_for(),
             Some(TokenKind::Return) => self.parse_return(),
             Some(TokenKind::Alias) => {
                 let pos = self.peek_pos().unwrap_or(Location { row: 0, col: 0 });
@@ -629,6 +704,64 @@ impl<'a> Parser<'a> {
         let body = Box::new(self.parse_statement()?);
         self.record("reduce while (Expr) Stmt -> While", "while");
         Ok(Node::new(StmtKind::While { condition, body }, tok.pos))
+    }
+
+    fn parse_do_while(&mut self) -> Result<StmtNode, ParseError> {
+        let tok = self.expect(TokenKind::Do)?;
+        self.record("shift do", "do");
+        let body = Box::new(self.parse_statement()?);
+        self.expect(TokenKind::While)?;
+        self.expect(TokenKind::LParen)?;
+        let condition = self.parse_expression()?;
+        self.expect(TokenKind::RParen)?;
+        self.expect(TokenKind::SemiColon)?;
+        self.record("reduce do Stmt while (Expr) ; -> DoWhile", "do-while");
+        Ok(Node::new(StmtKind::DoWhile { body, condition }, tok.pos))
+    }
+
+    fn parse_for(&mut self) -> Result<StmtNode, ParseError> {
+        let tok = self.expect(TokenKind::For)?;
+        self.record("shift for", "for");
+        self.expect(TokenKind::LParen)?;
+
+        let init = if matches!(self.peek_kind(), Some(TokenKind::SemiColon)) {
+            self.next_token();
+            None
+        } else if self.looks_like_var_decl() {
+            Some(Box::new(self.parse_var_decl()?))
+        } else {
+            let expr = self.parse_expression()?;
+            let pos = expr.pos;
+            self.expect(TokenKind::SemiColon)?;
+            Some(Box::new(Node::new(StmtKind::Expr(expr), pos)))
+        };
+
+        let condition = if matches!(self.peek_kind(), Some(TokenKind::SemiColon)) {
+            None
+        } else {
+            Some(self.parse_expression()?)
+        };
+        self.expect(TokenKind::SemiColon)?;
+
+        let increment = if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
+            None
+        } else {
+            Some(self.parse_expression()?)
+        };
+        self.expect(TokenKind::RParen)?;
+        self.record("shift for (init; cond; incr)", "for (...)");
+
+        let body = Box::new(self.parse_statement()?);
+        self.record("reduce for (Init; Cond; Incr) Stmt -> For", "for");
+        Ok(Node::new(
+            StmtKind::For {
+                init,
+                condition,
+                increment,
+                body,
+            },
+            tok.pos,
+        ))
     }
 
     // expressions (shift-reduce)
@@ -795,6 +928,20 @@ impl<'a> Parser<'a> {
                     );
                     self.record("reduce Postfix ( Args ) -> Call", "call");
                 }
+                Some(TokenKind::LBrack) => {
+                    self.next_token();
+                    let index = self.parse_expression()?;
+                    self.expect(TokenKind::RBrack)?;
+                    let pos = expr.pos;
+                    expr = Node::new(
+                        ExprKind::Index {
+                            object: Box::new(expr),
+                            index: Box::new(index),
+                        },
+                        pos,
+                    );
+                    self.record("reduce Postfix [ Expr ] -> Index", "index");
+                }
                 _ => break,
             }
         }
@@ -869,6 +1016,22 @@ impl<'a> Parser<'a> {
                 self.record("reduce ( Expr ) -> Expr", "(expr)");
                 Ok(expr)
             }
+            TokenKind::LBrack => {
+                let mut elements = Vec::new();
+                if !matches!(self.peek_kind(), Some(TokenKind::RBrack)) {
+                    loop {
+                        elements.push(self.parse_expression()?);
+                        if matches!(self.peek_kind(), Some(TokenKind::Comma)) {
+                            self.next_token();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                self.expect(TokenKind::RBrack)?;
+                self.record("reduce [ Elements ] -> ArrayLit", "array");
+                Ok(Node::new(ExprKind::ArrayLit(elements), token.pos))
+            }
             _ => Err(self.unexpected_token(&token)),
         }
     }
@@ -902,6 +1065,8 @@ fn token_name(kind: TokenKind) -> String {
         TokenKind::If => "if".into(),
         TokenKind::Else => "else".into(),
         TokenKind::While => "while".into(),
+        TokenKind::Do => "do".into(),
+        TokenKind::For => "for".into(),
         TokenKind::Fn => "fn".into(),
         TokenKind::Return => "return".into(),
         TokenKind::Class => "class".into(),
@@ -911,6 +1076,10 @@ fn token_name(kind: TokenKind) -> String {
         TokenKind::FloatT => "float_t".into(),
         TokenKind::StringT => "string_t".into(),
         TokenKind::VoidT => "void_t".into(),
+        TokenKind::ArrayT => "array_t".into(),
+        TokenKind::StackT => "stack_t".into(),
+        TokenKind::LBrack => "[".into(),
+        TokenKind::RBrack => "]".into(),
         other => format!("{other:?}"),
     }
 }
@@ -935,12 +1104,14 @@ fn summarize_expr(e: &ExprNode) -> String {
         ExprKind::IntLit(n) => n.to_string(),
         ExprKind::FloatLit(n) => n.to_string(),
         ExprKind::StringLit(_) => "\"…\"".into(),
+        ExprKind::ArrayLit(_) => "[...]".into(),
         ExprKind::Variable(s) => s.clone(),
         ExprKind::SelfRef => "self".into(),
         ExprKind::Binary { op, .. } => format!("(…{:?}…)", op),
         ExprKind::Assign { .. } => "(…=…)".into(),
         ExprKind::Call { .. } => "call()".into(),
         ExprKind::Field { name, .. } => format!(".{name}"),
+        ExprKind::Index { .. } => "index[]".into(),
         ExprKind::New { class, .. } => format!("new {class}"),
         ExprKind::DynamicCast(_) => "dynamic_cast".into(),
         ExprKind::Unary { .. } => "(-…)".into(),

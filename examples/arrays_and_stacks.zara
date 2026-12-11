@@ -1,0 +1,12 @@
+fn void main() {
+    int[] nums = [1, 2, 3];
+    int first = nums[0];
+    nums[1] = 10;
+
+    stack<int> s;
+    s.push(first);
+    s.push(nums[1]);
+    int top = s.pop();
+
+    writeln(top);
+}
