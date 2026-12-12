@@ -127,9 +127,13 @@ fn main() -> ExitCode {
                 "===========Lexical Analysis({})==============",
                 file_path.display()
             );
-            let lexer = Lexer::new(&name, &source);
-            for token in lexer {
+            let mut lexer = Lexer::new(&name, &source);
+            for token in lexer.by_ref() {
                 println!("{:?}", token);
+            }
+            if let Some(err) = lexer.take_error() {
+                eprintln!("{:?}", Report::new(err));
+                return ExitCode::from(1);
             }
         }
         return ExitCode::SUCCESS;

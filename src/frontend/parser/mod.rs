@@ -1,6 +1,6 @@
 pub mod ast;
 
-use crate::frontend::lexer::{Lexer, token::Token, token::TokenKind};
+use crate::frontend::lexer::{LexError, Lexer, token::Token, token::TokenKind};
 use crate::frontend::parser::ast::{
     ArchetypeDecl, BinaryOp, ClassDecl, DeclKind, DeclNode, ExprKind, ExprNode, FieldDecl,
     FunctionDecl, FunctionNode, ImplDecl, Node, Param, Program, StmtKind, StmtNode, Type, UnaryOp,
@@ -73,6 +73,16 @@ pub enum ParseError {
         #[label("this array size is not a valid `usize`")]
         span: SourceSpan,
     },
+
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Lex(Box<LexError>),
+}
+
+impl From<LexError> for ParseError {
+    fn from(err: LexError) -> Self {
+        Self::Lex(Box::new(err))
+    }
 }
 
 /// Parse a complete Zara source file into top-level declarations.
@@ -82,7 +92,12 @@ pub enum ParseError {
 /// name and source text and return the same [`Program`], so callers can switch
 /// between them without other changes.
 pub fn parse(source_name: &str, source: &str) -> Result<Program, ParseError> {
-    Parser::new(Lexer::new(source_name, source)).parse_program_inner()
+    let mut parser = Parser::new(Lexer::new(source_name, source));
+    let result = parser.parse_program_inner();
+    match parser.lexer.take_error() {
+        Some(err) => Err(err.into()),
+        None => result,
+    }
 }
 
 struct Parser<'a> {
@@ -574,7 +589,11 @@ impl<'a> Parser<'a> {
     fn parse(&mut self) -> Vec<StmtNode> {
         let mut stmts = Vec::new();
         // TODO: handle these errors better
-        self.parse_stmts_into(&mut stmts).unwrap();
+        let result = self.parse_stmts_into(&mut stmts);
+        if let Some(err) = self.lexer.take_error() {
+            panic!("lexical error in test input: {err:?}");
+        }
+        result.unwrap();
         stmts
     }
 
@@ -1248,6 +1267,27 @@ mod tests {
         assert!(matches!(stmts[0].kind, StmtKind::VarDecl { .. }));
         assert!(matches!(stmts[1].kind, StmtKind::VarDecl { .. }));
         assert!(matches!(stmts[2].kind, StmtKind::Return(_)));
+    }
+
+    #[test]
+    fn parse_propagates_lexical_errors() {
+        let err = parse("test", "fn void main() { int x = @; }").unwrap_err();
+        assert!(matches!(
+            err,
+            ParseError::Lex(lex) if matches!(*lex, LexError::IllegalCharacter { ch: '@', .. })
+        ));
+
+        let err = parse("test", "fn void main() { writeln(\"oops); }").unwrap_err();
+        assert!(matches!(
+            err,
+            ParseError::Lex(lex) if matches!(*lex, LexError::UnclosedString { .. })
+        ));
+
+        let err = parse("test", "fn void main() {").unwrap_err();
+        assert!(matches!(
+            err,
+            ParseError::Lex(lex) if matches!(*lex, LexError::BracketError { .. })
+        ));
     }
 
     #[test]

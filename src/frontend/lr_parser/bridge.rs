@@ -1,6 +1,7 @@
 //! Adapter between the existing Zara lexer and rustlr's tokenizer interface.
 
 use super::ast::Ast;
+use crate::frontend::lexer::LexError;
 use crate::frontend::lexer::Lexer;
 use crate::frontend::lexer::token::TokenKind;
 use rustlr::lexer_interface::{TerminalToken, Tokenizer};
@@ -10,6 +11,7 @@ pub struct ZaraTokenizer<'a> {
     name: &'a str,
     line: usize,
     column: usize,
+    error: Option<LexError>,
 }
 
 impl<'a> ZaraTokenizer<'a> {
@@ -19,13 +21,26 @@ impl<'a> ZaraTokenizer<'a> {
             name,
             line: 1,
             column: 1,
+            error: None,
         }
+    }
+
+    pub fn take_error(&mut self) -> Option<LexError> {
+        self.error.take()
     }
 }
 
 impl<'a> Tokenizer<'a, Ast> for ZaraTokenizer<'a> {
     fn nextsym(&mut self) -> Option<TerminalToken<'a, Ast>> {
-        let token = self.lexer.next()?;
+        let token = match self.lexer.next() {
+            Some(token) => token,
+            None => {
+                if self.error.is_none() {
+                    self.error = self.lexer.take_error();
+                }
+                return None;
+            }
+        };
 
         let (sym, value): (&'static str, Ast) = match token.kind {
             TokenKind::Eof => return None,

@@ -18,6 +18,7 @@ pub use ast::Ast;
 pub use bridge::ZaraTokenizer;
 pub use convert::ConvertError;
 
+use crate::frontend::lexer::LexError;
 use crate::frontend::parser::ast::Program;
 use miette::Diagnostic;
 use thiserror::Error;
@@ -36,6 +37,16 @@ pub enum ParseError {
         help("the LALR parser produced a tree that cannot be represented as a Zara program")
     )]
     Convert(#[from] ConvertError),
+
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Lex(Box<LexError>),
+}
+
+impl From<LexError> for ParseError {
+    fn from(err: LexError) -> Self {
+        Self::Lex(Box::new(err))
+    }
 }
 
 /// Parse a source file into the raw LALR syntax tree.
@@ -43,6 +54,10 @@ pub fn parse_ast(name: &str, source: &str) -> Result<Ast, ParseError> {
     let mut parser = zara_lrparser::make_parser();
     let mut tokenizer = ZaraTokenizer::new(name, source);
     let ast = parser.parse(&mut tokenizer);
+
+    if let Some(err) = tokenizer.take_error() {
+        return Err(err.into());
+    }
 
     if parser.error_occurred() {
         Err(ParseError::Syntax)
@@ -78,6 +93,15 @@ mod tests {
     fn rejects_missing_semicolon() {
         assert!(parse_ast("test", "int x = 1 + 2").is_err());
         assert!(parse("test", "fn void main() { int x = 1 + 2 }").is_err());
+    }
+
+    #[test]
+    fn propagates_lexical_errors() {
+        let err = parse("test", "fn void main() { int x = @; }").unwrap_err();
+        assert!(matches!(
+            err,
+            ParseError::Lex(lex) if matches!(*lex, LexError::IllegalCharacter { .. })
+        ));
     }
 
     #[test]
