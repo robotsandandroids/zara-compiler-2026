@@ -1,14 +1,14 @@
 pub mod token;
 use token::*;
 
-use miette::{Diagnostic, NamedSource, Report, SourceSpan};
+use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::iter::Peekable;
 use std::str::CharIndices;
 use thiserror::Error;
 use utils::Location;
 
 #[derive(Error, Debug, Diagnostic)]
-enum LexError {
+pub enum LexError {
     #[error("unclosed string literal")]
     #[diagnostic(
         code(lexer::unclosed_string),
@@ -31,6 +31,19 @@ enum LexError {
         src: NamedSource<String>,
         #[label("this block comment is never closed")]
         span: SourceSpan,
+    },
+
+    #[error("illegal character `{ch}`")]
+    #[diagnostic(
+        code(lexer::illegal_character),
+        help("remove this character or replace it with a valid Zara token")
+    )]
+    IllegalCharacter {
+        #[source_code]
+        src: NamedSource<String>,
+        #[label("this character is not part of Zara's syntax")]
+        span: SourceSpan,
+        ch: char,
     },
 
     #[error("{message}")]
@@ -64,6 +77,7 @@ pub struct Lexer<'a> {
     row: u32,
     col: u32,
     bracket_stack: Vec<OpenBracket>,
+    error: Option<LexError>,
 }
 
 impl<'a> Lexer<'a> {
@@ -77,6 +91,7 @@ impl<'a> Lexer<'a> {
             row: 1,
             col: 0,
             bracket_stack: Vec::new(),
+            error: None,
         }
     }
 
@@ -124,7 +139,7 @@ impl<'a> Lexer<'a> {
             }
         }
 
-        self.report(LexError::UnclosedBlockComment {
+        self.set_error(LexError::UnclosedBlockComment {
             src: self.named_source(),
             span: (start, self.offset - start).into(),
         });
@@ -173,9 +188,17 @@ impl<'a> Lexer<'a> {
         token
     }
 
-    fn report(&self, err: LexError) {
-        eprintln!("{:?}", Report::new(err));
-        std::process::exit(1);
+    fn set_error(&mut self, err: LexError) {
+        if self.error.is_none() {
+            self.error = Some(err);
+        }
+    }
+
+    /// Takes the first lexical error encountered, if any.
+    ///
+    /// Lexing stops after the first error, so at most one error is stored.
+    pub fn take_error(&mut self) -> Option<LexError> {
+        self.error.take()
     }
 
     pub(crate) fn named_source(&self) -> NamedSource<String> {
@@ -207,7 +230,7 @@ impl<'a> Lexer<'a> {
         let close_offset = self.offset - found.len_utf8();
         match self.bracket_stack.pop() {
             None => {
-                self.report(LexError::BracketError {
+                self.set_error(LexError::BracketError {
                     src: self.named_source(),
                     message: format!("unmatched closing `{found}`"),
                     help: format!(
@@ -222,7 +245,7 @@ impl<'a> Lexer<'a> {
             Some(open) => {
                 let expected = Self::closer_for(open.ch);
                 if found != expected {
-                    self.report(LexError::BracketError {
+                    self.set_error(LexError::BracketError {
                         src: self.named_source(),
                         message: format!(
                             "mismatched bracket: expected `{expected}`, found `{found}`"
@@ -243,7 +266,7 @@ impl<'a> Lexer<'a> {
     fn check_unclosed(&mut self) {
         if let Some(open) = self.bracket_stack.pop() {
             let closer = Self::closer_for(open.ch);
-            self.report(LexError::BracketError {
+            self.set_error(LexError::BracketError {
                 src: self.named_source(),
                 message: format!("unclosed `{}`", open.ch),
                 help: format!("add a closing `{closer}` to match this `{}`", open.ch),
@@ -310,10 +333,11 @@ impl<'a> Lexer<'a> {
                     self.advance();
                 }
                 if self.is_at_end() {
-                    self.report(LexError::UnclosedString {
+                    self.set_error(LexError::UnclosedString {
                         src: self.named_source(),
                         span: (start, self.offset - start).into(),
                     });
+                    return self.make_token(TokenKind::Eof);
                 }
                 self.advance();
                 let len = str.len() as u32 + 1;
@@ -365,7 +389,14 @@ impl<'a> Lexer<'a> {
                 }
                 self.return_keyword_or_ident(ident)
             }
-            _ => self.make_token(TokenKind::Illegal(c)),
+            _ => {
+                self.set_error(LexError::IllegalCharacter {
+                    src: self.named_source(),
+                    span: (self.token_start, c.len_utf8()).into(),
+                    ch: c,
+                });
+                self.make_token(TokenKind::Illegal(c))
+            }
         }
     }
 
@@ -430,10 +461,18 @@ impl<'a> Lexer<'a> {
 impl<'a> Iterator for Lexer<'a> {
     type Item = Token;
     fn next(&mut self) -> Option<Self::Item> {
+        if self.error.is_some() {
+            return None;
+        }
         if self.is_at_end() {
+            self.check_unclosed();
+            return None;
+        }
+        let token = self.next_token();
+        if self.error.is_some() {
             None
         } else {
-            Some(self.next_token())
+            Some(token)
         }
     }
 }
@@ -608,6 +647,58 @@ mod tests {
                 SemiColon,
             ]
         );
+    }
+
+    #[test]
+    fn illegal_character_is_reported() {
+        let mut lexer = Lexer::new("test", "@");
+        assert!(lexer.next().is_none());
+        assert!(matches!(
+            lexer.take_error(),
+            Some(LexError::IllegalCharacter { ch: '@', .. })
+        ));
+    }
+
+    #[test]
+    fn unclosed_string_is_reported() {
+        let mut lexer = Lexer::new("test", "\"oops");
+        assert!(lexer.next().is_none());
+        assert!(matches!(
+            lexer.take_error(),
+            Some(LexError::UnclosedString { .. })
+        ));
+    }
+
+    #[test]
+    fn unclosed_block_comment_is_reported() {
+        let mut lexer = Lexer::new("test", "/* never closed");
+        assert!(lexer.next().is_none());
+        assert!(matches!(
+            lexer.take_error(),
+            Some(LexError::UnclosedBlockComment { .. })
+        ));
+    }
+
+    #[test]
+    fn unmatched_closing_bracket_is_reported() {
+        let mut lexer = Lexer::new("test", "(]");
+        assert!(lexer.next().is_some());
+        assert!(lexer.next().is_none());
+        assert!(matches!(
+            lexer.take_error(),
+            Some(LexError::BracketError { message, .. }) if message.contains("mismatched")
+        ));
+    }
+
+    #[test]
+    fn unclosed_bracket_is_reported_at_eof() {
+        let mut lexer = Lexer::new("test", "(");
+        assert!(lexer.next().is_some());
+        assert!(lexer.next().is_none());
+        assert!(matches!(
+            lexer.take_error(),
+            Some(LexError::BracketError { message, .. }) if message.contains("unclosed")
+        ));
     }
 
     #[test]
