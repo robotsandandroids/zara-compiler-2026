@@ -1219,6 +1219,38 @@ mod tests {
     }
 
     #[test]
+    fn parse_source_with_comments() {
+        let source = r#"
+            // leading comment
+            fn void main() {
+                int x = 1; // trailing comment
+                /* block comment */ int y = 2;
+                /*
+                 * multi-line block comment
+                 */
+                return x + y;
+            }
+        "#;
+        let program = parse("test", source).unwrap();
+        assert_eq!(program.len(), 1);
+
+        let DeclKind::Function(function) = &program[0].kind else {
+            panic!("expected a function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &function.body
+        else {
+            panic!("expected a block body");
+        };
+        assert_eq!(stmts.len(), 3);
+        assert!(matches!(stmts[0].kind, StmtKind::VarDecl { .. }));
+        assert!(matches!(stmts[1].kind, StmtKind::VarDecl { .. }));
+        assert!(matches!(stmts[2].kind, StmtKind::Return(_)));
+    }
+
+    #[test]
     fn parse_if_block_and_inline_if() {
         let source = r#"
             fn void main() {

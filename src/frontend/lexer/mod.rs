@@ -21,6 +21,18 @@ enum LexError {
         span: SourceSpan,
     },
 
+    #[error("unclosed block comment")]
+    #[diagnostic(
+        code(lexer::unclosed_block_comment),
+        help("add `*/` to close this block comment")
+    )]
+    UnclosedBlockComment {
+        #[source_code]
+        src: NamedSource<String>,
+        #[label("this block comment is never closed")]
+        span: SourceSpan,
+    },
+
     #[error("{message}")]
     #[diagnostic(code(lexer::bracket_error))]
     BracketError {
@@ -70,6 +82,52 @@ impl<'a> Lexer<'a> {
 
     fn peek(&mut self) -> Option<char> {
         self.chars.peek().map(|&(_, c)| c)
+    }
+
+    /// Peeks at the character after the current one without advancing.
+    fn peek_next(&self) -> Option<char> {
+        self.src[self.offset..].chars().nth(1)
+    }
+
+    /// Advances through a comment, keeping line/column tracking correct.
+    fn advance_in_comment(&mut self) -> char {
+        let c = self.advance();
+        if c == '\n' {
+            self.row += 1;
+            self.col = 0;
+        }
+        c
+    }
+
+    /// Skips the rest of a `//` comment, including the terminating newline.
+    fn skip_line_comment(&mut self) {
+        while let Some(c) = self.peek() {
+            if c == '\n' {
+                self.advance_in_comment();
+                break;
+            }
+            self.advance();
+        }
+    }
+
+    /// Skips a `/* ... */` comment. `start` is the byte offset of the opening `/`.
+    fn skip_block_comment(&mut self, start: usize) {
+        while let Some(c) = self.peek() {
+            if c == '*' {
+                self.advance();
+                if self.peek() == Some('/') {
+                    self.advance();
+                    return;
+                }
+            } else {
+                self.advance_in_comment();
+            }
+        }
+
+        self.report(LexError::UnclosedBlockComment {
+            src: self.named_source(),
+            span: (start, self.offset - start).into(),
+        });
     }
 
     fn check(
@@ -326,6 +384,20 @@ impl<'a> Lexer<'a> {
                     self.advance();
                     self.col = 0;
                 }
+                Some('/') => match self.peek_next() {
+                    Some('/') => {
+                        self.advance();
+                        self.advance();
+                        self.skip_line_comment();
+                    }
+                    Some('*') => {
+                        let start = self.offset;
+                        self.advance();
+                        self.advance();
+                        self.skip_block_comment(start);
+                    }
+                    _ => break,
+                },
                 Some(_) => break,
             }
         }
@@ -381,7 +453,7 @@ mod tests {
     #[test]
     fn single_punctuations() {
         use TokenKind::*;
-        let mut lexer = Lexer::new("test", ";()\n{}=!+/*-.><&,[]");
+        let mut lexer = Lexer::new("test", ";()\n{}=!+*-/.><&,[]");
         assert_eq!(tok(SemiColon, 1, 1, 0), lexer.next_token());
         assert_eq!(tok(LParen, 1, 2, 1), lexer.next_token());
         assert_eq!(tok(RParen, 1, 3, 2), lexer.next_token());
@@ -390,9 +462,9 @@ mod tests {
         assert_eq!(tok(Equal, 2, 3, 6), lexer.next_token());
         assert_eq!(tok(Bang, 2, 4, 7), lexer.next_token());
         assert_eq!(tok(Plus, 2, 5, 8), lexer.next_token());
-        assert_eq!(tok(Slash, 2, 6, 9), lexer.next_token());
-        assert_eq!(tok(Star, 2, 7, 10), lexer.next_token());
-        assert_eq!(tok(Minus, 2, 8, 11), lexer.next_token());
+        assert_eq!(tok(Star, 2, 6, 9), lexer.next_token());
+        assert_eq!(tok(Minus, 2, 7, 10), lexer.next_token());
+        assert_eq!(tok(Slash, 2, 8, 11), lexer.next_token());
         assert_eq!(tok(Dot, 2, 9, 12), lexer.next_token());
         assert_eq!(tok(Greater, 2, 10, 13), lexer.next_token());
         assert_eq!(tok(Less, 2, 11, 14), lexer.next_token());
@@ -482,6 +554,60 @@ mod tests {
         use TokenKind::*;
         let mut lexer = Lexer::new("test", "do");
         assert_eq!(tok(Do, 1, 1, 0), lexer.next_token());
+    }
+
+    #[test]
+    fn line_comments_are_skipped() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "// hi\nint x;");
+        assert_eq!(tok(IntT, 2, 1, 6), lexer.next_token());
+        assert_eq!(tok(Ident("x".to_string()), 2, 5, 10), lexer.next_token());
+        assert_eq!(tok(SemiColon, 2, 6, 11), lexer.next_token());
+    }
+
+    #[test]
+    fn line_comment_at_end_of_file_is_skipped() {
+        use TokenKind::*;
+        let kinds: Vec<_> = Lexer::new("test", "int x; // done")
+            .map(|token| token.kind)
+            .collect();
+        assert_eq!(kinds, vec![IntT, Ident("x".to_string()), SemiColon, Eof]);
+    }
+
+    #[test]
+    fn block_comments_are_skipped() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "/* hi */ int x;");
+        assert_eq!(tok(IntT, 1, 10, 9), lexer.next_token());
+        assert_eq!(tok(Ident("x".to_string()), 1, 14, 13), lexer.next_token());
+        assert_eq!(tok(SemiColon, 1, 15, 14), lexer.next_token());
+    }
+
+    #[test]
+    fn multiline_block_comments_track_positions() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "/* a\nb */int x;");
+        assert_eq!(tok(IntT, 2, 5, 9), lexer.next_token());
+        assert_eq!(tok(Ident("x".to_string()), 2, 9, 13), lexer.next_token());
+    }
+
+    #[test]
+    fn comments_can_appear_between_tokens() {
+        use TokenKind::*;
+        let kinds: Vec<_> = Lexer::new("test", "// one\nint/* two */x; // three\n/* four */int y;")
+            .map(|token| token.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                IntT,
+                Ident("x".to_string()),
+                SemiColon,
+                IntT,
+                Ident("y".to_string()),
+                SemiColon,
+            ]
+        );
     }
 
     #[test]
