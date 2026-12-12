@@ -57,4 +57,6 @@ pub struct Token {
     pub pos: Location,
     /// Byte offset where this token starts in the source.
     pub offset: usize,
+    /// Byte offset immediately after this token in the source.
+    pub end_offset: usize,
 }

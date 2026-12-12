@@ -152,9 +152,17 @@ impl<'a> Lexer<'a> {
         expected_kind: TokenKind,
     ) -> Token {
         if self.peek() == Some(expected_char) {
-            let token = self.make_token(expected_kind);
+            let pos = Location {
+                row: self.row,
+                col: self.col,
+            };
             self.advance();
-            return token;
+            return Token {
+                kind: expected_kind,
+                pos,
+                offset: self.token_start,
+                end_offset: self.offset,
+            };
         }
         self.make_token(default_kind)
     }
@@ -454,6 +462,7 @@ impl<'a> Lexer<'a> {
             kind,
             pos,
             offset: self.token_start,
+            end_offset: self.offset,
         }
     }
 }
@@ -481,11 +490,46 @@ impl<'a> Iterator for Lexer<'a> {
 mod tests {
     use super::*;
 
+    fn token_byte_len(kind: &TokenKind) -> usize {
+        match kind {
+            TokenKind::EqualEqual
+            | TokenKind::BangEqual
+            | TokenKind::LessEqual
+            | TokenKind::GreaterEqual => 2,
+            TokenKind::String(s) => s.len() + 2,
+            TokenKind::Int(s) | TokenKind::Float(s) | TokenKind::Ident(s) => s.len(),
+            TokenKind::Illegal(c) => c.len_utf8(),
+            TokenKind::Eof => 0,
+            TokenKind::Extends => "extends".len(),
+            TokenKind::Class => "class".len(),
+            TokenKind::New => "new".len(),
+            TokenKind::SelfKw => "self".len(),
+            TokenKind::DynamicCast => "dynamic_cast".len(),
+            TokenKind::Impl => "impl".len(),
+            TokenKind::For => "for".len(),
+            TokenKind::VoidT => "void".len(),
+            TokenKind::FloatT => "float".len(),
+            TokenKind::IntT => "int".len(),
+            TokenKind::StringT => "string".len(),
+            TokenKind::Alias => "alias".len(),
+            TokenKind::Fn => "fn".len(),
+            TokenKind::If => "if".len(),
+            TokenKind::Else => "else".len(),
+            TokenKind::While => "while".len(),
+            TokenKind::Do => "do".len(),
+            TokenKind::Archetype => "archetype".len(),
+            TokenKind::Return => "return".len(),
+            _ => 1,
+        }
+    }
+
     fn tok(kind: TokenKind, row: u32, col: u32, offset: usize) -> Token {
+        let end_offset = offset + token_byte_len(&kind);
         Token {
             kind,
             pos: Location { row, col },
             offset,
+            end_offset,
         }
     }
 

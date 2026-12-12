@@ -142,20 +142,7 @@ impl<'a> Parser<'a> {
     }
 
     fn token_span(&self, token: &Token) -> SourceSpan {
-        let src = &self.lexer.source()[token.offset..];
-        let len = match &token.kind {
-            TokenKind::String(s) => s.len() + 2,
-            TokenKind::Int(s) | TokenKind::Float(s) | TokenKind::Ident(s) => s.len(),
-            TokenKind::Illegal(c) => c.len_utf8(),
-            TokenKind::Eof => 0,
-            _ => src
-                .char_indices()
-                .take_while(|(_, c)| c.is_alphanumeric() || *c == '_')
-                .last()
-                .map(|(i, c)| i + c.len_utf8())
-                .unwrap_or_else(|| src.chars().next().map_or(1, char::len_utf8)),
-        };
-        (token.offset, len).into()
+        (token.offset, token.end_offset - token.offset).into()
     }
 
     fn unexpected_eof(&self) -> ParseError {
@@ -1848,5 +1835,31 @@ mod tests {
             &stmts[5].kind,
             StmtKind::DoWhile { body, .. } if matches!(body.kind, StmtKind::Empty)
         ));
+    }
+
+    #[test]
+    fn reports_accurate_spans_for_operators_strings_and_multibyte_idents() {
+        let cases = [
+            ("fn void main() { ==; }", "=="),
+            ("fn void main() { !=; }", "!="),
+            ("fn void main() { <=; }", "<="),
+            ("fn void main() { >=; }", ">="),
+            (r#"fn void main() { x "a\nb"; }"#, r#""a\nb""#),
+            ("fn void main() { x = 1 aé; }", "aé"),
+        ];
+
+        for (source, expected_lexeme) in cases {
+            let err = parse("test", source).unwrap_err();
+            let ParseError::UnexpectedToken { span, .. } = err else {
+                panic!("expected UnexpectedToken for `{source}`, got {err:?}");
+            };
+            let start = span.offset();
+            let end = start + span.len();
+            assert_eq!(
+                &source[start..end],
+                expected_lexeme,
+                "wrong span for `{source}`"
+            );
+        }
     }
 }
