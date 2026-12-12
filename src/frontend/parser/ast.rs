@@ -70,6 +70,7 @@ pub struct ImplDecl {
 
 #[derive(Debug, PartialEq)]
 pub enum StmtKind {
+    Empty,
     Return(ExprNode),
     VarDecl {
         ty: Type,
