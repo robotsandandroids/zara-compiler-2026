@@ -333,12 +333,34 @@ impl<'a> Lexer<'a> {
             '<' => self.check('=', TokenKind::Less, TokenKind::LessEqual),
             '"' => {
                 let start = self.offset - 1;
+                let start_col = self.col;
                 let mut str = String::new();
                 while let Some(x) = self.peek()
                     && x != '"'
                 {
-                    str.push(x);
                     self.advance();
+                    // if you encounter a slash, look ahead one token and compare if they're
+                    // supported sequences. if not interpret it as a literal string.
+                    if x != '\\' {
+                        str.push(x);
+                        continue;
+                    }
+                    let Some(next) = self.peek() else {
+                        break;
+                    };
+                    self.advance();
+
+                    match next {
+                        'n' => str.push('\n'),
+                        't' => str.push('\t'),
+                        '0' => str.push('\0'),
+                        '"' => str.push('"'),
+                        'r' => str.push('\r'),
+                        '\\' => str.push('\\'),
+                        _ => {
+                            continue;
+                        }
+                    }
                 }
                 if self.is_at_end() {
                     self.set_error(LexError::UnclosedString {
@@ -348,10 +370,10 @@ impl<'a> Lexer<'a> {
                     return self.make_token(TokenKind::Eof);
                 }
                 self.advance();
-                let len = str.len() as u32 + 1;
-                self.col -= len;
+                let end_col = self.col;
+                self.col = start_col;
                 let token = self.make_token(TokenKind::String(str));
-                self.col += len;
+                self.col = end_col;
                 token
             }
             '0'..='9' => {
@@ -575,6 +597,23 @@ mod tests {
             tok(String("hello world".to_string()), 1, 1, 0),
             lexer.next_token()
         );
+    }
+
+    #[test]
+    fn escaped_strings_keep_their_start_position() {
+        use TokenKind::*;
+        let mut lexer = Lexer::new("test", "int x = \"a\\tb\";");
+        assert_eq!(tok(IntT, 1, 1, 0), lexer.next_token());
+        assert_eq!(tok(Ident("x".to_string()), 1, 5, 4), lexer.next_token());
+        assert_eq!(tok(Equal, 1, 7, 6), lexer.next_token());
+
+        let string = lexer.next_token();
+        assert_eq!(string.kind, String("a\tb".to_string()));
+        assert_eq!(string.pos, Location { row: 1, col: 9 });
+        assert_eq!(string.offset, 8);
+        assert_eq!(string.end_offset, 14);
+
+        assert_eq!(tok(SemiColon, 1, 15, 14), lexer.next_token());
     }
 
     #[test]
