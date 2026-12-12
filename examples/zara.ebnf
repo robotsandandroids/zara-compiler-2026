@@ -27,7 +27,8 @@ impl = "impl" identifier [ "for" identifier ] "{" function { function } "}" ;
 type_alias = "alias" identifier "=" type ";" ;
 
 # Statements
-statement = block
+statement = ";"
+          | block
           | if_statement
           | while_statement
           | do_while_statement

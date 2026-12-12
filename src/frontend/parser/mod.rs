@@ -554,6 +554,10 @@ impl<'a> Parser<'a> {
 
     fn parse_statement(&mut self) -> Result<StmtNode, ParseError> {
         match self.peek_kind() {
+            Some(TokenKind::SemiColon) => {
+                let token = self.next_token().expect("semicolon token was peeked");
+                Ok(Node::new(StmtKind::Empty, token.pos))
+            }
             Some(TokenKind::LBrace) => self.parse_block_stmt(),
             Some(TokenKind::If) => self.parse_if_stmt(),
             Some(TokenKind::While) => self.parse_while_stmt(),
@@ -1781,5 +1785,68 @@ mod tests {
             panic!("expected a block body");
         };
         assert_eq!(stmts.len(), 9);
+    }
+
+    #[test]
+    fn parse_empty_statement_bodies() {
+        let source = r#"
+            fn void proto();
+            fn void main() {
+                while (x);
+                if (x);
+                if (x) ; else ;
+                for (int i = 0; i < 3; i = i + 1);
+                for (;;);
+                do; while (x);
+            }
+        "#;
+        let program = parse("test", source).unwrap();
+        assert_eq!(program.len(), 2);
+
+        let DeclKind::Function(proto) = &program[0].kind else {
+            panic!("expected prototype function");
+        };
+        assert!(proto.body.is_none());
+
+        let DeclKind::Function(main_fn) = &program[1].kind else {
+            panic!("expected main function");
+        };
+        let Some(Node {
+            kind: StmtKind::Block(stmts),
+            ..
+        }) = &main_fn.body
+        else {
+            panic!("expected a block body");
+        };
+
+        assert_eq!(stmts.len(), 6);
+        assert!(matches!(
+            &stmts[0].kind,
+            StmtKind::While { body, .. } if matches!(body.kind, StmtKind::Empty)
+        ));
+        assert!(matches!(
+            &stmts[1].kind,
+            StmtKind::If { then_branch, else_branch: None, .. }
+                if matches!(then_branch.kind, StmtKind::Empty)
+        ));
+        assert!(matches!(
+            &stmts[2].kind,
+            StmtKind::If { then_branch, else_branch: Some(else_branch), .. }
+                if matches!(then_branch.kind, StmtKind::Empty)
+                    && matches!(else_branch.kind, StmtKind::Empty)
+        ));
+        assert!(matches!(
+            &stmts[3].kind,
+            StmtKind::For { body, .. } if matches!(body.kind, StmtKind::Empty)
+        ));
+        assert!(matches!(
+            &stmts[4].kind,
+            StmtKind::For { init: None, condition: None, update: None, body }
+                if matches!(body.kind, StmtKind::Empty)
+        ));
+        assert!(matches!(
+            &stmts[5].kind,
+            StmtKind::DoWhile { body, .. } if matches!(body.kind, StmtKind::Empty)
+        ));
     }
 }
