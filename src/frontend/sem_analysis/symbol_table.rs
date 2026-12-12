@@ -1,5 +1,5 @@
-use crate::frontend::sem_analysis::symbol::Symbol;
 use super::symbol::SymbolInfo;
+use crate::frontend::sem_analysis::symbol::Symbol;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -21,7 +21,7 @@ impl SymbolTable {
                 entry.insert(info);
                 true
             }
-            Entry::Occupied(_) => false
+            Entry::Occupied(_) => false,
         }
     }
     ///update an existing symbol
@@ -53,7 +53,7 @@ mod tests {
 
     fn create_symbol(value: i64) -> SymbolInfo {
         SymbolInfo {
-            kind: Symbol::Variable, 
+            kind: Symbol::Variable,
             data_type: Type::Int,
             value: Some(Value::Int(value)),
             position: Location { row: 1, col: 6 },

@@ -4,7 +4,7 @@ use utils::Location;
 //Identify the type of symbol declared -> Symbol Category
 #[derive(Debug, PartialEq, Clone)]
 pub enum Symbol {
-    Variable, 
+    Variable,
     Function,
     Class,
     Archetype,
@@ -19,7 +19,6 @@ pub enum Value {
     Float(f64),
     String(String),
 }
-
 
 //associated value for the stored info
 #[derive(Debug, Clone)]
